@@ -11,7 +11,7 @@ withDefaults(defineProps<{
 
 <template>
   <AppTooltip
-    aria-label="查看数据源路由说明"
+    label="查看数据源路由说明"
     placement="bottom"
     :variant="variant"
     width="lg"

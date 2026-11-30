@@ -1,6 +1,6 @@
 <script setup lang="ts">
 const props = withDefaults(defineProps<{
-  ariaLabel: string
+  label: string
   placement?: 'bottom' | 'left' | 'top'
   variant?: 'dark' | 'light'
   width?: 'sm' | 'lg'
@@ -69,7 +69,7 @@ onBeforeUnmount(() => {
       :class="variant === 'dark'
         ? 'text-emerald-100/55 hover:bg-white/10 hover:text-emerald-200 focus-visible:ring-emerald-300/40'
         : 'text-slate-400 hover:bg-emerald-50 hover:text-emerald-600 focus-visible:ring-emerald-300'"
-      :aria-label="ariaLabel"
+      :aria-label="label"
       :aria-describedby="visible ? tooltipId : undefined"
       @mouseenter="show"
       @mouseleave="hide"

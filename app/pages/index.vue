@@ -16,6 +16,7 @@ import AddSecurityDialog from '~/components/securities/AddSecurityDialog.vue'
 import TransferSecurityDialog from '~/components/securities/TransferSecurityDialog.vue'
 import AppHeader from '~/components/layout/AppHeader.vue'
 import MarketInsightRail from '~/components/market/MarketInsightRail.vue'
+import FundFlowLeaderboard from '~/components/market/FundFlowLeaderboard.vue'
 import TradingCalendarBar from '~/components/market/TradingCalendarBar.vue'
 import QuoteHealthCards from '~/components/quotes/QuoteHealthCards.vue'
 import QuoteMonitorPanel from '~/components/quotes/QuoteMonitorPanel.vue'
@@ -356,7 +357,15 @@ async function saveAlertRules(rules: AlertRule[]) {
               :market-turnover="marketTurnover"
               @clear-notifications="requestClearAlertNotifications"
               @trend-open="openMarketIndexTrend"
-            />
+            >
+              <template #leaderboard>
+                <FundFlowLeaderboard
+                  :board="fundFlowRanks.leaderboard.value"
+                  :loading="fundFlowRanks.loading.value"
+                  :error="fundFlowRanks.errorMessage.value"
+                />
+              </template>
+            </MarketInsightRail>
           </div>
         </div>
       </div>
