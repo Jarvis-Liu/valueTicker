@@ -1,5 +1,7 @@
 # ValueTicker Supabase 用户系统接入指南
 
+[文档目录](./README.md) · [项目首页](../README.md)
+
 本文档对应 ValueTicker 的首期用户系统接入：使用 **Supabase Auth** 负责身份认证，继续使用现有 **Upstash Redis** 存储自选分组、证券顺序、提醒规则与提醒记录。
 
 在开始编码前，请一并参考 [股票实时监测与提醒系统 PRD V2 精简版](./股票实时监测与提醒系统_PRD_V2_精简版_Nuxt技术方案.md) 与 [ValueTicker 五阶段开发执行计划](./ValueTicker_五阶段开发执行计划.md)。
