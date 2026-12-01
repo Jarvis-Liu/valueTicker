@@ -11,6 +11,10 @@ export function useQuoteMonitor(systemNotificationsBlocked?: Readonly<Ref<boolea
   const pendingRefreshes = new Map<string, PendingRefresh>()
   let refreshSequence = 0
 
+  /**
+   * 按需创建 Worker 并同步行情、分时数据及实际加载状态到 Store。
+   * @returns 当前可复用的 Worker；异常事件会清理未完成的分时加载标记。
+   */
   function ensureWorker() {
     if (!worker.value) {
       worker.value = new Worker(new URL('../workers/quote-monitor.worker.ts', import.meta.url), { type: 'module' })
@@ -18,6 +22,7 @@ export function useQuoteMonitor(systemNotificationsBlocked?: Readonly<Ref<boolea
         const message = event.data
         if (message.type === 'QUOTE_SNAPSHOT') marketStore.updateQuotes(message.quotes, message.securityIds)
         if (message.type === 'TREND_SNAPSHOT') marketStore.updateTrends(message.trends, message.securityIds)
+        if (message.type === 'TREND_LOADING') marketStore.setTrendLoading(message.securityIds, message.loading)
         if (message.type === 'ALERT_TRIGGERED') {
           marketStore.addAlertEvent(message.event)
           // 编辑提醒时仅阻止新系统通知，站内记录照常写入；阻止期间的通知不排队补发。
@@ -29,11 +34,13 @@ export function useQuoteMonitor(systemNotificationsBlocked?: Readonly<Ref<boolea
         if (message.type === 'ERROR') marketStore.setStatus('ERROR', message.message)
       }
       worker.value.onerror = (event) => {
+        marketStore.clearTrendLoading()
         console.error('[ValueTicker] quote worker error', event)
         marketStore.setStatus('ERROR', event.message || '行情 Worker 启动失败')
         rejectPendingRefreshes(new Error(event.message || '行情 Worker 启动失败'))
       }
       worker.value.onmessageerror = () => {
+        marketStore.clearTrendLoading()
         marketStore.setStatus('ERROR', '行情 Worker 消息通信失败')
         rejectPendingRefreshes(new Error('行情 Worker 消息通信失败'))
       }
@@ -41,12 +48,18 @@ export function useQuoteMonitor(systemNotificationsBlocked?: Readonly<Ref<boolea
     return worker.value
   }
 
+  /**
+   * 将可序列化消息发送给 Worker，失败时同步错误并清理加载状态。
+   * @param message 监测控制命令。
+   * @returns 是否成功发送，不代表远端数据请求成功。
+   */
   function send(message: QuoteWorkerRequest) {
     const payload = toWorkerPayload(message)
     try {
       ensureWorker().postMessage(payload)
       return true
     } catch (error) {
+      marketStore.clearTrendLoading()
       console.error('[ValueTicker] quote worker postMessage failed', error)
       marketStore.setStatus('ERROR', error instanceof Error ? error.message : '行情 Worker 消息发送失败')
       return false
@@ -97,7 +110,12 @@ export function useQuoteMonitor(systemNotificationsBlocked?: Readonly<Ref<boolea
   function updateWindowActivity(active: boolean) {
     send({ type: 'UPDATE_WINDOW_ACTIVITY', active })
   }
+  /**
+   * 停止并销毁 Worker，结束待处理的手动刷新及分时加载指示。
+   * @returns 无返回值；保留 Store 中已获取的行情与曲线。
+   */
   function stop() {
+    marketStore.clearTrendLoading()
     rejectPendingRefreshes(new Error('行情监测已停止'))
     if (!worker.value) return
     worker.value.postMessage({ type: 'STOP' } satisfies QuoteWorkerRequest)

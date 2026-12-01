@@ -1,9 +1,15 @@
+<!--
+@file 分时小趋势图：绘制昨收基准与价格曲线，可点击打开详情，刷新时用半透明流光提示加载。
+loading 由宿主根据真实请求状态传入，组件自身不请求数据、不改变轮询策略。
+-->
 <script setup lang="ts">
 import type { IntradayTrendPoint, SecurityIntradayTrend } from '~/services/quotes/types'
 
 const props = defineProps<{
   trend?: SecurityIntradayTrend
   interactive?: boolean
+  /** 实际请求期间显示半透明流光遮罩，保留旧曲线；缺省关闭，不影响其他调用方。 */
+  loading?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -70,10 +76,14 @@ function lastFinitePrice(points: IntradayTrendPoint[]) {
   <component
     :is="interactive ? 'button' : 'div'"
     :type="interactive ? 'button' : undefined"
-    class="flex h-9 w-24 items-center justify-center rounded-lg"
-    :class="interactive && 'group/chart outline-none transition hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-1'"
+    class="relative flex h-9 w-24 items-center justify-center rounded-lg"
+    :class="[
+      loading && 'overflow-hidden',
+      interactive && 'group/chart outline-none transition hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-1'
+    ]"
     :aria-label="interactive ? '打开当日分时详情' : undefined"
     :title="interactive ? '查看当日分时详情' : undefined"
+    :aria-busy="Boolean(loading)"
     @click="interactive && emit('open')"
   >
     <svg
@@ -114,5 +124,52 @@ function lastFinitePrice(points: IntradayTrendPoint[]) {
       v-else
       class="text-[11px] text-slate-300"
     >--</span>
+    <span
+      v-if="loading"
+      class="trend-loading-overlay pointer-events-none absolute inset-0 z-10 overflow-hidden rounded-lg"
+      role="status"
+      aria-label="分时走势加载中"
+    >
+      <span class="sr-only">分时走势加载中</span>
+    </span>
   </component>
 </template>
+
+<style scoped>
+/* 整块遮罩持续覆盖图表；旧曲线仍可透出，不依赖移动光带才产生遮挡，也不拦截点击。 */
+.trend-loading-overlay {
+  background: rgb(248 250 252 / 45%);
+}
+
+/* 光带只平移、不动画背景位置；限制在小图区域，避免影响表格布局和相邻内容。 */
+.trend-loading-overlay::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 100%;
+  background: linear-gradient(
+    105deg,
+    transparent,
+    rgb(226 232 240 / 8%) 30%,
+    rgb(255 255 255 / 65%) 50%,
+    rgb(226 232 240 / 8%) 70%,
+    transparent
+  );
+  transform: translateX(-100%);
+  animation: trend-loading-shimmer 3.6s linear infinite;
+}
+
+@keyframes trend-loading-shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* 减少动态效果时保留静态加载提示，避免持续运动。 */
+@media (prefers-reduced-motion: reduce) {
+  .trend-loading-overlay::after {
+    animation: none;
+    transform: translateX(0);
+  }
+}
+</style>

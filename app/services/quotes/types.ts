@@ -77,6 +77,8 @@ export type QuoteWorkerRequest
 export type QuoteWorkerResponse
   = | { type: 'QUOTE_SNAPSHOT', quotes: NormalizedQuote[], securityIds: string[] }
     | { type: 'TREND_SNAPSHOT', trends: SecurityIntradayTrend[], securityIds: string[] }
+    /** 分时批次的实际请求状态，按证券 ID 更新 UI，不替换已有曲线。 */
+    | { type: 'TREND_LOADING', securityIds: string[], loading: boolean }
     | { type: 'ALERT_TRIGGERED', event: QuoteAlertEvent }
     | { type: 'STATUS', status: MonitorStatus, message?: string }
     | { type: 'METRICS', providerLatencyMs: number | null }

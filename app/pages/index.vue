@@ -325,6 +325,7 @@ async function saveAlertRules(rules: AlertRule[]) {
               :title="selectedGroup.name"
               :quotes="visibleQuotes"
               :trends="marketStore.intradayTrends"
+              :trend-loading="marketStore.trendLoading"
               :fund-flow-ranks="fundFlowRanks.rankByCode.value"
               :fund-flow-rank-total="fundFlowRanks.total.value"
               :can-remove="selectedGroupId !== 'all'"

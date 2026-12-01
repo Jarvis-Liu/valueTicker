@@ -182,6 +182,11 @@ async function refreshQuotes(nextSecurities = securities) {
   }
 }
 
+/**
+ * 串行执行分时批次并报告加载状态，已有任务期间合并后续请求。
+ * @param force 是否允许在非自动刷新时段执行一次主动刷新。
+ * @returns 批次结束后完成；成功、失败或结果失效都会清除本批次 loading。
+ */
 async function refreshTrends(force = false) {
   const canAutomaticallyRefresh = !paused && windowActive && isContinuousAuction()
   if (!running || !trendSecurities.length || (!force && !canAutomaticallyRefresh)) return
@@ -196,6 +201,8 @@ async function refreshTrends(force = false) {
   trendRefreshInFlight = true
   const requestVersion = trendRequestVersion
   const requestedSecurities = [...trendSecurities]
+  const requestedSecurityIds = requestedSecurities.map(item => item.securityId)
+  post({ type: 'TREND_LOADING', securityIds: requestedSecurityIds, loading: true })
 
   try {
     const trends = await fetchIntradayTrends(requestedSecurities)
@@ -203,6 +210,7 @@ async function refreshTrends(force = false) {
     if (requestVersion !== trendRequestVersion || (!force && (!windowActive || !isContinuousAuction()))) return
     post({ type: 'TREND_SNAPSHOT', trends, securityIds: requestedSecurities.map(item => item.securityId) })
   } finally {
+    post({ type: 'TREND_LOADING', securityIds: requestedSecurityIds, loading: false })
     trendRefreshInFlight = false
     if (trendRefreshPending) {
       const pendingForce = trendRefreshPendingForce

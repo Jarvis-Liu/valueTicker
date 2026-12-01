@@ -4,6 +4,8 @@ import type { AlertNotification } from '~/types/market'
 export const useMarketStore = defineStore('market', () => {
   const quotes = ref<Record<string, NormalizedQuote>>({})
   const intradayTrends = ref<Record<string, SecurityIntradayTrend>>({})
+  /** 实际处于分时请求批次中的证券；独立于已有曲线，刷新时保留原图。 */
+  const trendLoading = ref<Record<string, boolean>>({})
   const alertNotifications = ref<AlertNotification[]>([])
   const status = ref<MonitorStatus>('IDLE')
   const errorMessage = ref('')
@@ -42,6 +44,29 @@ export const useMarketStore = defineStore('market', () => {
     for (const trend of nextTrends) intradayTrends.value[trend.securityId] = trend
   }
 
+  /**
+   * 更新一批证券的分时加载状态，结束时移除对应标记而不清空曲线。
+   * @param securityIds 本次分时批次涉及的证券 ID。
+   * @param loading 是否仍在请求中。
+   * @returns 无返回值；不影响其他批次或证券的状态。
+   */
+  function setTrendLoading(securityIds: string[], loading: boolean) {
+    const next = { ...trendLoading.value }
+    for (const securityId of securityIds) {
+      if (loading) next[securityId] = true
+      else Reflect.deleteProperty(next, securityId)
+    }
+    trendLoading.value = next
+  }
+
+  /**
+   * Worker 停止或异常时清空分时加载状态，避免图表持续转圈。
+   * @returns 无返回值；不删除已获取的曲线数据。
+   */
+  function clearTrendLoading() {
+    trendLoading.value = {}
+  }
+
   function setStatus(nextStatus: MonitorStatus, message = '') {
     status.value = nextStatus
     errorMessage.value = message
@@ -67,9 +92,14 @@ export const useMarketStore = defineStore('market', () => {
     alertNotifications.value = []
   }
 
+  /**
+   * 重置本地行情、分时加载状态及提醒记录，用于退出登录等会话清理。
+   * @returns 无返回值；不直接停止 Worker，由调用方管理监测生命周期。
+   */
   function reset() {
     quotes.value = {}
     intradayTrends.value = {}
+    clearTrendLoading()
     alertNotifications.value = []
     status.value = 'IDLE'
     errorMessage.value = ''
@@ -77,7 +107,7 @@ export const useMarketStore = defineStore('market', () => {
     providerLatencyMs.value = null
   }
 
-  return { quotes, intradayTrends, alertNotifications, status, errorMessage, lastUpdatedAt, providerLatencyMs, updateQuotes, updateTrends, setStatus, setProviderLatency, clearQuotes, addAlertEvent, clearAlertNotifications, reset }
+  return { quotes, intradayTrends, trendLoading, alertNotifications, status, errorMessage, lastUpdatedAt, providerLatencyMs, updateQuotes, updateTrends, setTrendLoading, clearTrendLoading, setStatus, setProviderLatency, clearQuotes, addAlertEvent, clearAlertNotifications, reset }
 })
 
 function toAlertNotification(event: QuoteAlertEvent): AlertNotification {

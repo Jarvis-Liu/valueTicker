@@ -21,6 +21,8 @@ const props = defineProps<{
   title: string
   quotes: SecurityQuote[]
   trends: Record<string, SecurityIntradayTrend>
+  /** 按证券 ID 标识当前分时批次请求状态，只作用于表格内的小趋势图。 */
+  trendLoading: Record<string, boolean>
   fundFlowRanks: Record<string, FundFlowRankEntry>
   fundFlowRankTotal: number
   canRemove: boolean
@@ -403,6 +405,7 @@ function pad(value: number) {
             >
               <IntradayTrendSparkline
                 :trend="trends[quote.securityId]"
+                :loading="Boolean(trendLoading[quote.securityId])"
                 interactive
                 @open="emit('trendOpen', quote)"
               />
