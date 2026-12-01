@@ -363,6 +363,7 @@ async function saveAlertRules(rules: AlertRule[]) {
                   :board="fundFlowRanks.leaderboard.value"
                   :loading="fundFlowRanks.loading.value"
                   :error="fundFlowRanks.errorMessage.value"
+                  @notify="showSavedToast"
                 />
               </template>
             </MarketInsightRail>
@@ -469,15 +470,17 @@ async function saveAlertRules(rules: AlertRule[]) {
 
     <Transition
       enter-active-class="transition duration-200"
-      enter-from-class="translate-y-2 opacity-0"
+      enter-from-class="-translate-y-2 opacity-0"
       enter-to-class="translate-y-0 opacity-100"
       leave-active-class="transition duration-150"
       leave-from-class="translate-y-0 opacity-100"
-      leave-to-class="translate-y-2 opacity-0"
+      leave-to-class="-translate-y-2 opacity-0"
     >
       <div
         v-if="savedToast"
-        class="fixed bottom-5 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-xs font-medium text-white shadow-xl"
+        role="status"
+        aria-live="polite"
+        class="fixed top-5 left-1/2 z-[110] flex -translate-x-1/2 items-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-xs font-medium text-white shadow-xl"
       >
         <IconCircleCheck
           :size="18"

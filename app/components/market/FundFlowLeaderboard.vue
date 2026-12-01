@@ -1,12 +1,51 @@
+<!--
+@file 主力净流入榜卡片：展示前十名及数据时间，协调完整榜单和公共入组弹框。
+复用父页面传入的榜单，不因打开弹框额外请求行情。
+-->
 <script setup lang="ts">
 import { IconTrophy } from '@tabler/icons-vue'
 import type { FundFlowLeaderboard } from '~~/shared/types/fund-flow-leaderboard'
+import { useLeaderboardWatchlist } from '~/composables/useLeaderboardWatchlist'
 import FundFlowLeaderboardList from './FundFlowLeaderboardList.vue'
 import FundFlowLeaderboardDialog from './FundFlowLeaderboardDialog.vue'
+import type { AddSecurityToGroupResult } from '~/types/security-group'
 
-defineProps<{ board: FundFlowLeaderboard | null, loading: boolean, error: string }>()
+defineProps<{
+  /** 当前共享榜单；null 时展示加载或空态。 */
+  board: FundFlowLeaderboard | null
+  /** 父页面是否正在读取榜单，用于无数据时的加载文案。 */
+  loading: boolean
+  /** 榜单获取失败的提示，优先于榜单内的历史数据告警。 */
+  error: string
+}>()
+const emit = defineEmits<{
+  /** 将入组结果交给页面现有的 message 提示，避免另建提示样式。 */
+  notify: [message: string]
+}>()
+/** 完整 Top 100 榜单弹框的显隐状态。 */
 const expanded = ref(false)
+/** 跨组自选标识、入组弹框状态及结果协调动作，不包含行情请求。 */
+const { watchlistIds, pendingEntry, addingSecurityId, feedback, addDisabled, requestAdd, cancelAdd, setBusy, handleAdded } = useLeaderboardWatchlist()
+// 榜单显隐变化时清理空闲的添加任务，避免重新打开沿用旧证券。
+watch(expanded, cancelAdd)
 
+/**
+ * 接收入组成功结果，保留榜单状态更新，并请求页面显示统一 message。
+ * @param result 公共组件返回的证券、分组及同组是否已存在。
+ * @returns 无返回值；失败不会触发此方法，同组已存在时提示实际状态而非虚报新增。
+ */
+function completeAdd(result: AddSecurityToGroupResult) {
+  handleAdded(result)
+  emit('notify', result.alreadyExists
+    ? `${result.security.name} 已在「${result.groupName}」中`
+    : `${result.security.name} 已成功加入「${result.groupName}」`)
+}
+
+/**
+ * 将榜单来源时间转换为上海时区的时分显示。
+ * @param value 来源接口提供的有效时间字符串。
+ * @returns 上海时间的 HH:mm 文本，不使用浏览器所在时区。
+ */
 function sourceTime(value: string) {
   return new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit' }).format(new Date(value))
 }
@@ -51,11 +90,15 @@ function sourceTime(value: string) {
       </p>
       <div
         v-if="board"
-        class="max-h-[360px] overflow-y-auto"
+        class="hover-scrollbar -mr-2 max-h-[360px] overflow-y-auto pr-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300"
+        tabindex="0"
+        role="region"
+        aria-label="主力净流入榜单"
       >
         <FundFlowLeaderboardList
           :board="board"
           :limit="10"
+          :watchlist-ids="watchlistIds"
         />
       </div>
       <p
@@ -68,7 +111,16 @@ function sourceTime(value: string) {
     <FundFlowLeaderboardDialog
       :open="expanded"
       :board="board"
+      :watchlist-ids="watchlistIds"
+      :adding-security-id="addingSecurityId"
+      :pending-entry="pendingEntry"
+      :add-disabled="addDisabled"
+      :add-feedback="feedback"
       @close="expanded = false"
+      @add="requestAdd"
+      @added="completeAdd"
+      @busy-change="setBusy"
+      @cancel-add="cancelAdd"
     />
   </section>
 </template>
