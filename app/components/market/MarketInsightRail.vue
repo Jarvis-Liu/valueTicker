@@ -160,7 +160,7 @@ function formatSignedTurnover(value: number) {
               <span>{{ item.name }}</span>
               <AppTooltip
                 v-if="item.historical"
-                aria-label="查看历史行情日期"
+                label="查看历史行情日期"
                 placement="left"
               >
                 <template #trigger>
@@ -232,6 +232,8 @@ function formatSignedTurnover(value: number) {
         </div>
       </div>
     </section>
+
+    <slot name="leaderboard" />
 
     <section class="surface-card overflow-hidden">
       <div class="flex items-center justify-between border-b border-slate-100 px-4 py-4">

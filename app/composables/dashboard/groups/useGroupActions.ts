@@ -213,24 +213,34 @@ export function useGroupActions(options: GroupActionsOptions) {
     options.activeSecurity.value = null
   }
 
-  /** 从当前分组移除证券，并在其不属于任何分组时清理筹码缓存。 */
+  /**
+   * 从当前分组移除证券，接口成功后立即显示顶部 message，再同步配置并按需清理筹码缓存。
+   * @returns 异步操作结束后完成；删除失败提示失败，后续刷新或缓存清理失败仅记录日志。
+   */
   async function removeSecurity() {
     if (!options.activeSecurity.value || options.selectedGroupId.value === 'all' || removingSecurity.value) return
 
     const groupId = options.selectedGroupId.value
     const securityId = options.activeSecurity.value.securityId
+    // 关闭确认框会清空证券上下文，提前固定名称，避免后续切换分组改变结果文案。
+    const securityName = options.activeSecurity.value.name
+    const groupName = selectedGroup.value.name
     removingSecurity.value = true
     closeRemoveSecurityConfirm()
 
     try {
       await userConfigStore.deleteMember(groupId, securityId)
-      // 重新加载持久化结果，避免基于乐观状态误删仍被其他分组使用的缓存。
-      await userConfigStore.loadConfig()
-      const stillInAnyGroup = userConfigStore.stockGroups.some(group =>
-        group.members.some(member => member.securityId === securityId)
-      )
-      if (!stillInAnyGroup) await options.removeChipCache(securityId)
-      options.notify('证券已从当前分组移除')
+      options.notify(`${securityName} 已从「${groupName}」移除`)
+      try {
+        // 重新加载持久化结果，避免基于乐观状态误删仍被其他分组使用的缓存。
+        await userConfigStore.loadConfig()
+        const stillInAnyGroup = userConfigStore.stockGroups.some(group =>
+          group.members.some(member => member.securityId === securityId)
+        )
+        if (!stillInAnyGroup) await options.removeChipCache(securityId)
+      } catch (error) {
+        console.warn('[ValueTicker] 证券已移除，后续配置刷新或筹码缓存清理失败', error)
+      }
     } catch (error) {
       console.error('[ValueTicker] 移除证券失败', error)
       options.notify(userConfigStore.errorMessage || '证券移除失败')

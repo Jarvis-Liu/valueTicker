@@ -16,6 +16,7 @@ import AddSecurityDialog from '~/components/securities/AddSecurityDialog.vue'
 import TransferSecurityDialog from '~/components/securities/TransferSecurityDialog.vue'
 import AppHeader from '~/components/layout/AppHeader.vue'
 import MarketInsightRail from '~/components/market/MarketInsightRail.vue'
+import FundFlowLeaderboard from '~/components/market/FundFlowLeaderboard.vue'
 import TradingCalendarBar from '~/components/market/TradingCalendarBar.vue'
 import QuoteHealthCards from '~/components/quotes/QuoteHealthCards.vue'
 import QuoteMonitorPanel from '~/components/quotes/QuoteMonitorPanel.vue'
@@ -356,7 +357,16 @@ async function saveAlertRules(rules: AlertRule[]) {
               :market-turnover="marketTurnover"
               @clear-notifications="requestClearAlertNotifications"
               @trend-open="openMarketIndexTrend"
-            />
+            >
+              <template #leaderboard>
+                <FundFlowLeaderboard
+                  :board="fundFlowRanks.leaderboard.value"
+                  :loading="fundFlowRanks.loading.value"
+                  :error="fundFlowRanks.errorMessage.value"
+                  @notify="showSavedToast"
+                />
+              </template>
+            </MarketInsightRail>
           </div>
         </div>
       </div>
@@ -460,15 +470,17 @@ async function saveAlertRules(rules: AlertRule[]) {
 
     <Transition
       enter-active-class="transition duration-200"
-      enter-from-class="translate-y-2 opacity-0"
+      enter-from-class="-translate-y-2 opacity-0"
       enter-to-class="translate-y-0 opacity-100"
       leave-active-class="transition duration-150"
       leave-from-class="translate-y-0 opacity-100"
-      leave-to-class="translate-y-2 opacity-0"
+      leave-to-class="-translate-y-2 opacity-0"
     >
       <div
         v-if="savedToast"
-        class="fixed bottom-5 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-xs font-medium text-white shadow-xl"
+        role="status"
+        aria-live="polite"
+        class="fixed top-5 left-1/2 z-[110] flex -translate-x-1/2 items-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-xs font-medium text-white shadow-xl"
       >
         <IconCircleCheck
           :size="18"

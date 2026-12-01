@@ -17,6 +17,17 @@ ValueTicker 采用“前端直连行情源、后端轻量保存配置”的架�
 - 市场概览：上证、深成、创业板、科创 50、韩国 KOSPI 的行情与趋势；三市成交额采用腾讯直连计算，支持午盘和收盘的昨日同期对比。
 - 提醒中心：展示当前会话内最近 20 条提醒，可清空站内记录。
 
+## 项目文档
+
+项目说明文档已统一整理到 [`docs/`](docs/README.md)：
+
+- [产品需求与技术方案（PRD）](docs/股票实时监测与提醒系统_PRD_V2_精简版_Nuxt技术方案.md)
+- [五阶段开发执行计划](docs/ValueTicker_五阶段开发执行计划.md)
+- [Supabase 用户系统接入指南](docs/ValueTicker_Supabase用户系统接入指南.md)
+- [主力净流入排行榜部署与验收](docs/主力净流入排行榜_部署与验收.md)
+
+涉及功能修改时，先参考 PRD 和开发执行计划，再阅读对应专题文档。
+
 ## 架构概览
 
 ```text
@@ -121,6 +132,7 @@ Supabase Cron 使用 UTC，建议配置以下工作日任务。重复调用是�
 ## 目录结构
 
 ```text
+docs/              # PRD、开发计划、接入指南及部署验收文档
 app/
   components/      # 页面组件、行情表格、提醒中心、分组与设置
   composables/     # Worker 通信、浏览器通知
@@ -135,4 +147,7 @@ server/
 shared/
   schemas/         # Zod 数据契约
   types/           # 前后端共享类型
+supabase/
+  migrations/      # 可执行的数据库迁移 SQL
+scripts/           # 开发、迁移和验证脚本
 ```

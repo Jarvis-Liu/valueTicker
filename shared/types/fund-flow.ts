@@ -53,7 +53,7 @@ export interface FundFlowRankEntry {
   mainNetInflowPercent: number | null
 }
 
-/** 服务端缓存的东财全市场主力净流入 Top 500 快照；total 是东财返回的市场总数。 */
+/** 东财资金排名快照；实际返回数可能少于请求的 500，total 是上游市场总数。 */
 export interface FundFlowRankSnapshot {
   total: number
   updatedAt: string
