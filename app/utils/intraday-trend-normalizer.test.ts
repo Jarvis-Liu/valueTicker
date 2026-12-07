@@ -7,6 +7,24 @@ function point(time: string, price: number): IntradayTrendPoint {
 }
 
 describe('intraday trend normalizer', () => {
+  it('preserves futures midnight order, lunch points and empty future minutes', () => {
+    const timeline = createTimelineFromBeticks('25200|25200|108000|25200|108000')!
+    expect(timeline).toHaveLength(1381)
+    expect(timeline[0]).toBe('07:00')
+    expect(timeline.at(-1)).toBe('06:00')
+    const result = normalizeIntradayTrendPoints([
+      point('2026-12-07 07:00', 26900),
+      point('2026-12-07 12:00', 26910),
+      point('2026-12-07 23:59', 26920),
+      point('2026-12-08 00:00', 26930)
+    ], { timeline, foldAfternoonOpen: false })
+    const midnight = result.findIndex(item => item.time === '00:00')
+    expect(result[midnight - 1]).toMatchObject({ time: '23:59', price: 26920 })
+    expect(result[midnight]).toMatchObject({ time: '00:00', price: 26930 })
+    expect(result.find(item => item.time === '12:00')?.price).toBe(26910)
+    expect(result.at(-1)?.price).toBeNull()
+    expect(createTimelineFromBeticks('0|86400')).toBeNull()
+  })
   it('builds a fixed 241-tick trading timeline', () => {
     expect(INTRADAY_TIMELINE).toHaveLength(INTRADAY_TICK_COUNT)
     expect(INTRADAY_TIMELINE[0]).toBe('09:30')
@@ -14,7 +32,6 @@ describe('intraday trend normalizer', () => {
     expect(INTRADAY_TIMELINE[121]).toBe('13:01')
     expect(INTRADAY_TIMELINE.at(-1)).toBe('15:00')
   })
-
 
   it('supports Eastmoney overseas index timelines from beticks', () => {
     const timeline = createTimelineFromBeticks('28800|28800|52200|28800|52200')

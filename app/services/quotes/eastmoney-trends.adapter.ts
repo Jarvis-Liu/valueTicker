@@ -5,7 +5,11 @@ import type { IntradayTrendPoint, SecurityIntradayTrend } from './types'
 const ENDPOINT = 'https://push2.eastmoney.com/api/qt/stock/trends2/get'
 const TIMEOUT_MS = 5000
 
-/** 请求东财单只证券的当日分钟趋势。 */
+/**
+ * 请求东财单只证券当日分时；海外指数与期货按 Provider 时间轴清洗，不套用 A 股午休规则。
+ * @param security 包含东财 secid 的证券或概览品种。
+ * @returns 已清洗并补齐未来空点的当日曲线；上游失败时抛出错误。
+ */
 export async function fetchEastmoneyIntradayTrend(security: SecurityItem): Promise<SecurityIntradayTrend> {
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS)
@@ -15,6 +19,7 @@ export async function fetchEastmoneyIntradayTrend(security: SecurityItem): Promi
     url.searchParams.set('secid', toEastmoneySecId(security))
     url.searchParams.set('fields1', 'f1,f2,f3,f4,f5,f6,f7,f8,f9,f10,f11,f12,f13')
     url.searchParams.set('fields2', 'f51,f52,f53,f54,f55,f56,f57,f58')
+    url.searchParams.set('ndays', '1')
 
     const response = await fetch(url, { signal: controller.signal })
     if (!response.ok) throw new Error(`东财分时接口返回 HTTP ${response.status}`)
@@ -25,6 +30,8 @@ export async function fetchEastmoneyIntradayTrend(security: SecurityItem): Promi
     const rawPoints = (payload.data.trends ?? []).map(parseTrendPoint).filter((point): point is IntradayTrendPoint => point !== null)
     const tradeDate = extractTradeDate(rawPoints)
     const customTimeline = shouldUseProviderTimeline(security) ? createTimelineFromBeticks(payload.data.beticks) : null
+    // 期货时段无效时不能退回 A 股时间轴，以免展示一段被错误截取的走势。
+    if (security.providerSymbols.eastmoney?.startsWith('103.') && !customTimeline) throw new Error('期货分时时段缺失或无效')
     const points = normalizeIntradayTrendPoints(rawPoints, customTimeline ? { timeline: customTimeline, foldAfternoonOpen: false } : undefined)
 
     return {
@@ -46,8 +53,13 @@ function toEastmoneySecId(security: SecurityItem) {
   return security.providerSymbols.eastmoney ?? `${security.exchange === 'SSE' ? '1' : '0'}.${security.code}`
 }
 
+/**
+ * 判断是否采用东财提供的原生时间轴。
+ * @param security 待处理证券。
+ * @returns 海外指数及国际期货返回 true，普通 A 股维持固定 241 节点。
+ */
 function shouldUseProviderTimeline(security: SecurityItem) {
-  return security.providerSymbols.eastmoney?.startsWith('100.') === true
+  return /^(100|103)\./.test(security.providerSymbols.eastmoney ?? '')
 }
 
 function parseTrendPoint(value: string): IntradayTrendPoint | null {

@@ -244,9 +244,17 @@ function findLastPricePoint(points: IntradayTrendPoint[]) {
   return null
 }
 
+/**
+ * 将时钟节点转换为图表时间；跨午夜曲线中早于开盘的节点顺延到次日，保证单调递增。
+ * @param time HH:mm 分钟节点。
+ * @returns 用于坐标定位的合成 UTC 时间，不表示行情实际日期。
+ */
 function toTimestamp(time: string): UTCTimestamp {
   const [hour = '0', minute = '0'] = time.split(':')
-  return Math.floor(Date.UTC(2024, 0, 2, Number(hour), Number(minute)) / 1000) as UTCTimestamp
+  const first = chartPoints.value[0]?.time ?? '00:00'
+  const crossesMidnight = (chartPoints.value.at(-1)?.time ?? first) < first
+  const dayOffset = crossesMidnight && time < first ? 1 : 0
+  return Math.floor(Date.UTC(2024, 0, 2 + dayOffset, Number(hour), Number(minute)) / 1000) as UTCTimestamp
 }
 
 function formatMinuteFromTimestamp(value: Time) {

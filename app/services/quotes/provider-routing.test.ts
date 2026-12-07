@@ -16,6 +16,14 @@ describe('quote provider routing', () => {
     expect(resolveQuoteProvider(security('BSE', '920001'), 'TENCENT')).toBe('TENCENT')
     expect(resolveQuoteProvider(security('SSE', '600000'), 'EASTMONEY')).toBe('EASTMONEY')
   })
+
+  it('routes Nasdaq futures to Eastmoney except in forced Tencent mode', () => {
+    const future = security('SSE', 'NQ00Y', { eastmoney: '103.NQ00Y' })
+    expect(resolveQuoteProvider(future, 'MIXED')).toBe('EASTMONEY')
+    expect(resolveQuoteProvider(future, 'EASTMONEY')).toBe('EASTMONEY')
+    expect(resolveQuoteProvider(future, 'TENCENT')).toBe('TENCENT')
+    expect(future.providerSymbols.tencent).toBeUndefined()
+  })
 })
 
 function security(exchange: SecurityItem['exchange'], code: string, providerSymbols: SecurityItem['providerSymbols'] = {}): SecurityItem {

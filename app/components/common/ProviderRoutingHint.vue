@@ -27,13 +27,13 @@ withDefaults(defineProps<{
         : 'text-slate-800'"
     >三种数据源模式</span>
     <span class="mt-1.5 block text-[10px] leading-4">
-      <strong class="font-semibold">默认混合：</strong>沪深、ETF 与 A 股指数使用腾讯；北交所和韩国 KOSPI 使用东财。
+      <strong class="font-semibold">默认混合：</strong>沪深、ETF 与 A 股指数使用腾讯；北交所、韩国 KOSPI 和纳指100期货使用东财。
     </span>
     <span class="mt-1 block text-[10px] leading-4">
       <strong class="font-semibold">仅东财：</strong>实时行情与分时全部使用东财，接口受限时可能暂不可用。
     </span>
     <span class="mt-1 block text-[10px] leading-4">
-      <strong class="font-semibold">仅腾讯：</strong>实时行情与分时全部使用腾讯；不受支持的北交所、韩国 KOSPI 等会显示 --。
+      <strong class="font-semibold">仅腾讯：</strong>实时行情与分时全部使用腾讯；不受支持的北交所、韩国 KOSPI、纳指100期货等会显示 --。
     </span>
     <span
       class="mt-2 block border-t pt-2 text-[10px] leading-4"

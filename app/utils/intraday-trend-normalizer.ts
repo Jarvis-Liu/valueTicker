@@ -26,13 +26,18 @@ export function normalizeIntradayTrendPoints(points: IntradayTrendPoint[], optio
     })
   }
 
-  return timeline.map((time) => pointsByMinute.get(time) ?? createEmptyTrendPoint(time))
+  return timeline.map(time => pointsByMinute.get(time) ?? createEmptyTrendPoint(time))
 }
 
 export function createContinuousIntradayTimeline(start: string, end: string): string[] {
   return createMinuteRange(start, end)
 }
 
+/**
+ * 从东财交易时段生成分钟轴，超过 24:00 的时段按次日时钟显示，数组保持跨午夜顺序。
+ * @param value 以竖线分隔的交易时段秒数，可包含大于 86400 的次日时间。
+ * @returns 完整分钟节点；缺失、无效或跨度达到一天时返回 null，避免重复分钟歧义。
+ */
 export function createTimelineFromBeticks(value: string | undefined): string[] | null {
   const seconds = (value ?? '')
     .split('|')
@@ -42,9 +47,10 @@ export function createTimelineFromBeticks(value: string | undefined): string[] |
   if (seconds.length < 2) return null
   const start = Math.min(...seconds)
   const end = Math.max(...seconds)
-  if (start < 0 || end <= start) return null
+  if (start < 0 || end <= start || end - start >= 86400) return null
 
   return createContinuousIntradayTimeline(formatMinuteOfDay(Math.floor(start / 60)), formatMinuteOfDay(Math.floor(end / 60)))
+    .map(time => formatMinuteOfDay(toMinuteOfDay(time) % 1440))
 }
 
 function createAShareIntradayTimeline(): string[] {
