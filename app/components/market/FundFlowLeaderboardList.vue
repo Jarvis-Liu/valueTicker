@@ -1,5 +1,5 @@
 <!--
-@file 榜单卡片与完整榜单复用列表：展示原始名次、自选对勾、净流入和连续在榜说明。
+@file 榜单卡片与完整榜单复用列表：展示原始名次、自选对勾、净流入和近七交易日上榜标签。
 支持 Top 100 本地筛选及添加入口事件，不直接查询行情或修改分组。
 -->
 <script setup lang="ts">
@@ -7,6 +7,7 @@ import type { FundFlowLeaderboard, LeaderboardEntry } from '~~/shared/types/fund
 import { filterLeaderboardEntries } from '~/utils/fund-flow-leaderboard-view'
 import { IconCheck, IconLoader2, IconPlus } from '@tabler/icons-vue'
 import AppTooltip from '~/components/common/AppTooltip.vue'
+import RankFrequencyBadge from './RankFrequencyBadge.vue'
 
 const props = withDefaults(defineProps<{
   /** 待展示的共享榜单及其连续统计参考信息。 */
@@ -45,22 +46,6 @@ function money(value: number | null) {
   const absolute = Math.abs(value)
   const divisor = absolute >= 1e8 ? 1e8 : 1e4
   return `${value > 0 ? '+' : value < 0 ? '-' : ''}${(absolute / divisor).toFixed(2)}${absolute >= 1e8 ? '亿' : '万'}`
-}
-
-/**
- * 根据盘中/收盘阶段及历史完整性生成连续在榜说明，不把盘中记录当作收盘确认。
- * @param entry 当前证券的连续天数及统计状态。
- * @param board 榜单阶段与历史参考日期。
- * @returns 区分暂榜、已确认、采集以来及历史缺失情况的提示文本。
- */
-function streak(entry: LeaderboardEntry, board: FundFlowLeaderboard) {
-  if (board.phase === 'LIVE') {
-    if (!board.streakReferenceDate || entry.streakStatus === 'INCOMPLETE') return '今日暂在榜 · 连续记录待确认'
-    if (entry.streakDays <= 1) return '今日暂在榜'
-    return `此前${entry.streakStatus === 'SINCE_START' ? '至少' : ''}连续 ${entry.streakDays - 1} 天 · 今日暂在榜`
-  }
-  if (entry.streakStatus === 'INCOMPLETE') return `已确认 ${entry.streakDays} 天 · 此前记录缺失`
-  return `${entry.streakStatus === 'SINCE_START' ? '采集以来' : ''}连续 ${entry.streakDays} 天`
 }
 </script>
 
@@ -129,9 +114,13 @@ function streak(entry: LeaderboardEntry, board: FundFlowLeaderboard) {
         >
           {{ money(entry.mainNetInflow) }}
         </p>
-        <p class="mt-0.5 text-[10px] leading-4 text-slate-400">
-          {{ streak(entry, board) }}
-        </p>
+        <div class="mt-1 flex justify-end">
+          <RankFrequencyBadge
+            :count="entry.recentAppearances"
+            :window="board.recentRanking"
+            :phase="board.phase"
+          />
+        </div>
       </div>
     </li>
   </ol>

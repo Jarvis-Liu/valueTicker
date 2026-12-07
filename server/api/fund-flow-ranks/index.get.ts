@@ -1,6 +1,6 @@
 import { requireUserId } from '~~/server/utils/require-user'
 import { apiFailure, apiSuccess, ApiResponseError } from '~~/server/utils/api-response'
-import { readRankArchive } from '~~/server/services/fund-rank-storage'
+import { readRankArchive, withRecentRankStats } from '~~/server/services/fund-rank-storage'
 import { getRankSource } from '~~/server/services/fund-rank-source'
 import { shanghaiDate, withRankStreaks } from '~~/shared/utils/fund-flow-ranking'
 import { isRankTradingDay, previousRankTradingDay } from '~~/shared/utils/rank-trading-calendar'
@@ -17,19 +17,19 @@ export default defineEventHandler(async (event) => {
     } catch {
       storageWarning = '历史统计暂不可用，请完成排行榜数据库配置'
     }
-    if (archive?.tradeDate === today) return apiSuccess(archive)
+    if (archive?.tradeDate === today) return apiSuccess(await withRecentRankStats(event, archive))
     try {
       const { source, stale } = await getRankSource()
       if (archive && source.tradeDate <= archive.tradeDate) {
-        return apiSuccess({ ...archive, warning: archive.tradeDate < today ? '当前展示最近一个已归档交易日榜单' : undefined })
+        return apiSuccess(await withRecentRankStats(event, { ...archive, warning: archive.tradeDate < today ? '当前展示最近一个已归档交易日榜单' : undefined }))
       }
       const board = withRankStreaks(source, archive, previousRankTradingDay(source.tradeDate), !storageWarning && archive === null)
       // 数据库不可用与真正的首次采集不是同一种状态。
       if (storageWarning) for (const entry of board.entries) entry.streakStatus = 'INCOMPLETE'
       const warnings = [storageWarning, stale ? '上游更新失败，展示最近一次有效数据' : '', isRankTradingDay(today) === null ? '当前年份交易日历未校准，暂不能归档' : '', source.tradeDate < today ? '当前展示历史交易日数据' : ''].filter(Boolean)
-      return apiSuccess({ ...board, stale, warning: warnings.join('；') || undefined })
+      return apiSuccess(await withRecentRankStats(event, { ...board, stale, warning: warnings.join('；') || undefined }))
     } catch (error) {
-      if (archive) return apiSuccess({ ...archive, stale: true, warning: '实时更新失败，展示最近已归档榜单' })
+      if (archive) return apiSuccess(await withRecentRankStats(event, { ...archive, stale: true, warning: '实时更新失败，展示最近已归档榜单' }))
       throw error
     }
   } catch (error) {

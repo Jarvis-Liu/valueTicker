@@ -1,5 +1,6 @@
 import type { H3Event } from 'h3'
-import type { FundFlowLeaderboard, RankSourceSnapshot } from '~~/shared/types/fund-flow-leaderboard'
+import type { FundFlowLeaderboard, RankSourceSnapshot, RecentRankHistory } from '~~/shared/types/fund-flow-leaderboard'
+import { applyRecentRankStats, recentRankTradingDates } from '~~/shared/utils/recent-rank-stats'
 import { ApiResponseError } from '../utils/api-response'
 
 /** 仅 Nitro 可调用的 Supabase RPC。service_role 密钥永不返回浏览器或记录到日志。 */
@@ -30,4 +31,21 @@ export function sealRankArchive(event: H3Event, source: RankSourceSnapshot) {
 /** 记录收盘采集失败，不覆盖成功快照，便于区分休市和采集缺失。 */
 export function recordRankFailure(event: H3Event, tradeDate: string, reason: string) {
   return rankRpc<unknown>(event, 'fund_rank_fail', { p_trade_date: tradeDate, p_reason: reason.slice(0, 250) })
+}
+
+/**
+ * 查询至多七日的只读频次，SQL 尚未部署或存储故障时显式降级，不使用旧连续天数冒充。
+ * @param event 已通过登录校验的请求上下文。
+ * @param board 待展示榜单，按实际榜单日期和盘中/收盘阶段确定窗口。
+ * @returns 带近期频次的榜单；失败保留行情并显示统计不可用警告。
+ */
+export async function withRecentRankStats(event: H3Event, board: FundFlowLeaderboard) {
+  const dates = recentRankTradingDates(board.tradeDate, board.phase === 'CLOSE')
+  if (!dates.length) return applyRecentRankStats(board, null)
+  try {
+    const history = await rankRpc<RecentRankHistory>(event, 'fund_rank_recent', { p_dates: dates })
+    return applyRecentRankStats(board, history)
+  } catch {
+    return applyRecentRankStats({ ...board, warning: [board.warning, '近7日上榜统计暂不可用，请检查统计 SQL 和数据库配置'].filter(Boolean).join('；') }, null)
+  }
 }
