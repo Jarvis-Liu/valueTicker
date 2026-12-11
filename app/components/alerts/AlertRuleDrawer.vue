@@ -56,6 +56,22 @@ const ruleOptions: Array<{ id: AlertRuleType, name: string, hint: string, unit: 
 
 const enabledRuleCount = computed(() => localRules.value.filter(rule => rule.enabled).length)
 const pricePrecision = computed<2 | 3>(() => props.quote?.securityType === 'ETF' ? 3 : 2)
+/**
+ * 根据实时价格与已保存成本计算回本所需涨幅或当前盈利比例。
+ * @returns 无有效价格时返回 null；亏损以当前价为分母，盈利以成本价为分母。
+ */
+const costPriceDifference = computed(() => {
+  const price = props.quote?.price
+  const cost = displayCostPrice.value
+  if (typeof price !== 'number' || !Number.isFinite(price) || price <= 0 || cost === null || !Number.isFinite(cost) || cost <= 0) return null
+  if (price < cost) {
+    return { text: `回本需涨 ${((cost / price - 1) * 100).toFixed(2)}%`, profitable: false }
+  }
+  return {
+    text: price === cost ? '已回本 0.00%' : `盈利 +${((price / cost - 1) * 100).toFixed(2)}%`,
+    profitable: price > cost
+  }
+})
 const targetConversions = computed(() => localRules.value.map(rule =>
   convertAlertTarget(rule.type, Number(rule.value), Number(props.quote?.previousClose))
 ))
@@ -362,15 +378,25 @@ function getTargetConversionClass(conversion: AlertTargetConversion) {
                               {{ costPriceError }}
                             </p>
                           </div>
-                          <button
+                          <div
                             v-else-if="displayCostPrice !== null"
-                            type="button"
-                            class="mt-0.5 -ml-1 rounded-lg border border-transparent px-1 py-0.5 text-left text-base font-semibold text-amber-200 tabular-number transition hover:cursor-pointer hover:border-amber-300/80 hover:bg-white/5 hover:text-amber-100 focus-visible:border-amber-300 focus-visible:outline-none"
-                            title="点击编辑成本价"
-                            @click="editCostPrice"
+                            class="flex flex-wrap items-center gap-x-1 gap-y-0.5"
                           >
-                            {{ displayCostPrice.toFixed(pricePrecision) }}
-                          </button>
+                            <button
+                              type="button"
+                              class="mt-0.5 -ml-1 rounded-lg border border-transparent px-1 py-0.5 text-left text-base font-semibold text-amber-200 tabular-number transition hover:cursor-pointer hover:border-amber-300/80 hover:bg-white/5 hover:text-amber-100 focus-visible:border-amber-300 focus-visible:outline-none"
+                              title="点击编辑成本价"
+                              @click="editCostPrice"
+                            >
+                              {{ displayCostPrice.toFixed(pricePrecision) }}
+                            </button>
+                            <span
+                              v-if="costPriceDifference"
+                              class="whitespace-nowrap text-[10px] font-medium tabular-number"
+                              :class="costPriceDifference.profitable ? 'text-rose-300' : 'text-amber-200/80'"
+                              :title="costPriceDifference.profitable ? '盈利比例 =（当前价 − 成本价）÷ 成本价' : '回本所需涨幅 =（成本价 − 当前价）÷ 当前价'"
+                            >{{ costPriceDifference.text }}</span>
+                          </div>
                           <button
                             v-else
                             type="button"
