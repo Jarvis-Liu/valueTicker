@@ -11,8 +11,10 @@ const props = defineProps<{
   open: boolean
   target: IntradayTrendTarget | null
   trend: SecurityIntradayTrend | undefined
+  loading?: boolean
+  error?: string
 }>()
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: [], retry: [] }>()
 const activeTab = ref<'intraday' | 'chips'>('intraday')
 const chips = useChipDistribution()
 
@@ -197,10 +199,18 @@ function formatUpdatedAt(value: string | undefined) {
                 >
                   <div>
                     <p class="text-sm font-semibold text-slate-700">
-                      {{ trend?.status === 'ERROR' ? '分时数据暂不可用' : '暂无有效分时数据' }}
+                      {{ loading ? '正在加载分时趋势…' : error || (trend?.status === 'ERROR' ? '分时数据暂不可用' : '暂无有效分时数据') }}
                     </p>
+                    <button
+                      v-if="error && !loading"
+                      type="button"
+                      class="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700"
+                      @click="emit('retry')"
+                    >
+                      重新加载
+                    </button>
                     <p class="mt-1 text-xs text-slate-400">
-                      可使用顶部手动刷新获取最新分时数据
+                      {{ loading ? '请稍候' : error ? '请稍后重试获取最新分时数据' : '可使用顶部手动刷新获取最新分时数据' }}
                     </p>
                   </div>
                 </div>
