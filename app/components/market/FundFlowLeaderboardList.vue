@@ -31,6 +31,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
   /** 请求宿主打开此证券的分组选择弹框；本列表不执行保存。 */
   add: [entry: LeaderboardEntry]
+  trendOpen: [entry: LeaderboardEntry]
 }>()
 
 /** 搜索只作用于本组件的 Top 100 展示，原始名次保持不变。 */
@@ -77,9 +78,14 @@ function money(value: number | null) {
         </AppTooltip>
       </span>
       <div class="min-w-0 flex-1">
-        <p class="truncate text-xs font-semibold text-slate-800">
+        <button
+          type="button"
+          class="block max-w-full truncate text-left text-xs font-semibold text-slate-800 transition hover:text-emerald-600 focus-visible:outline-emerald-500"
+          :aria-label="`查看${entry.name}趋势`"
+          @click="emit('trendOpen', entry)"
+        >
           {{ entry.name }}
-        </p>
+        </button>
         <div class="mt-0.5 flex h-5 items-center gap-1 text-[10px] text-slate-400 tabular-number">
           <span>{{ entry.code }}</span>
           <AppTooltip

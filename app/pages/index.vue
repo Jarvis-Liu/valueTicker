@@ -22,8 +22,13 @@ import QuoteHealthCards from '~/components/quotes/QuoteHealthCards.vue'
 import QuoteMonitorPanel from '~/components/quotes/QuoteMonitorPanel.vue'
 import IntradayTrendDialog from '~/components/quotes/IntradayTrendDialog.vue'
 import type { IntradayTrendTarget, SecurityQuote } from '~/types/market'
-import type { AlertRule } from '~~/shared/types/stock'
+import type { AlertRule, SecurityItem } from '~~/shared/types/stock'
 import { MARKET_INDEX_SECURITIES } from '~/utils/market-indices'
+import type { LeaderboardEntry } from '~~/shared/types/fund-flow-leaderboard'
+import type { SecurityIntradayTrend } from '~/services/quotes/types'
+import { fetchTencentIntradayTrend } from '~/services/quotes/tencent-trends.adapter'
+import { fetchEastmoneyIntradayTrend } from '~/services/quotes/eastmoney-trends.adapter'
+import { resolveQuoteProvider } from '~/services/quotes/provider-routing'
 
 const userConfigStore = useUserConfigStore()
 const marketStore = useMarketStore()
@@ -68,7 +73,14 @@ const userEmail = computed(() => {
   const email = (supabaseUser.value as { email?: unknown } | null)?.email
   return typeof email === 'string' ? email : ''
 })
-const activeTrend = computed(() => activeTrendTarget.value ? marketStore.intradayTrends[activeTrendTarget.value.securityId] : undefined)
+const leaderboardTrendTarget = ref<LeaderboardEntry | null>(null)
+const leaderboardTrend = shallowRef<SecurityIntradayTrend>()
+const leaderboardTrendLoading = ref(false)
+const leaderboardTrendError = ref('')
+let leaderboardTrendRequest = 0
+const activeTrend = computed(() => leaderboardTrendTarget.value
+  ? leaderboardTrend.value
+  : activeTrendTarget.value ? marketStore.intradayTrends[activeTrendTarget.value.securityId] : undefined)
 const activeAlertRules = computed(() => activeQuote.value ? userConfigStore.config?.alerts[activeQuote.value.securityId]?.rules ?? [] : [])
 const activeAlerts = computed(() => userConfigStore.config?.alerts ?? {})
 
@@ -191,10 +203,56 @@ function openAlert(quote: SecurityQuote) {
   alertOpen.value = true
 }
 
-/** 分时详情复用 Worker 趋势快照，并按需补充腾讯主力资金数据。 */
+/**
+ * 使用现有 Worker 快照打开自选证券或市场概览趋势。
+ * @param target 证券详情目标。
+ * @returns 无返回值，清理榜单加载状态后打开公共弹框。
+ */
 function openIntradayTrend(target: IntradayTrendTarget) {
+  leaderboardTrendRequest += 1
+  leaderboardTrendTarget.value = null
+  leaderboardTrendLoading.value = false
+  leaderboardTrendError.value = ''
   activeTrendTarget.value = target
   intradayTrendDialogOpen.value = true
+}
+
+/**
+ * 按当前数据源模式加载榜单股票分时，无需加入自选或修改 Worker 订阅。
+ * @param entry 榜单证券；重试时默认沿用当前目标。
+ * @returns 请求完成后更新独立快照，过期请求结果自动丢弃。
+ */
+async function openLeaderboardTrend(entry = leaderboardTrendTarget.value) {
+  if (!entry) return
+  const request = ++leaderboardTrendRequest
+  leaderboardTrendTarget.value = entry
+  activeTrendTarget.value = { securityId: entry.securityId, code: entry.code, name: entry.name, securityType: 'STOCK' }
+  intradayTrendDialogOpen.value = true
+  const exchange = entry.securityId.split(':')[0] as SecurityItem['exchange']
+  const security: SecurityItem = {
+    ...activeTrendTarget.value,
+    exchange,
+    board: 'UNKNOWN',
+    boardLabel: exchange === 'BSE' ? '北' : '',
+    pricePrecision: 2,
+    providerSymbols: {
+      tencent: exchange === 'BSE' ? undefined : `${exchange === 'SSE' ? 'sh' : 'sz'}${entry.code}`,
+      eastmoney: `${exchange === 'SSE' ? '1' : '0'}.${entry.code}`
+    }
+  }
+  const provider = resolveQuoteProvider(security, quoteProviderMode.value)
+  const cached = marketStore.intradayTrends[entry.securityId]
+  leaderboardTrend.value = cached?.provider === provider ? cached : undefined
+  leaderboardTrendLoading.value = true
+  leaderboardTrendError.value = ''
+  try {
+    const trend = await (provider === 'EASTMONEY' ? fetchEastmoneyIntradayTrend(security) : fetchTencentIntradayTrend(security))
+    if (request === leaderboardTrendRequest) leaderboardTrend.value = trend
+  } catch (error) {
+    if (request === leaderboardTrendRequest) leaderboardTrendError.value = error instanceof Error ? error.message : '分时趋势加载失败'
+  } finally {
+    if (request === leaderboardTrendRequest) leaderboardTrendLoading.value = false
+  }
 }
 
 function openMarketIndexTrend(securityId: string) {
@@ -365,6 +423,7 @@ async function saveAlertRules(rules: AlertRule[]) {
                   :loading="fundFlowRanks.loading.value"
                   :error="fundFlowRanks.errorMessage.value"
                   @notify="showSavedToast"
+                  @trend-open="openLeaderboardTrend"
                 />
               </template>
             </MarketInsightRail>
@@ -384,6 +443,9 @@ async function saveAlertRules(rules: AlertRule[]) {
       :open="intradayTrendDialogOpen"
       :target="activeTrendTarget"
       :trend="activeTrend"
+      :loading="leaderboardTrendLoading"
+      :error="leaderboardTrendError"
+      @retry="openLeaderboardTrend()"
       @close="intradayTrendDialogOpen = false"
     />
 

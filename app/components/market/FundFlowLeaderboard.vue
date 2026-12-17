@@ -4,7 +4,7 @@
 -->
 <script setup lang="ts">
 import { IconTrophy } from '@tabler/icons-vue'
-import type { FundFlowLeaderboard } from '~~/shared/types/fund-flow-leaderboard'
+import type { FundFlowLeaderboard, LeaderboardEntry } from '~~/shared/types/fund-flow-leaderboard'
 import { useLeaderboardWatchlist } from '~/composables/useLeaderboardWatchlist'
 import FundFlowLeaderboardList from './FundFlowLeaderboardList.vue'
 import FundFlowLeaderboardDialog from './FundFlowLeaderboardDialog.vue'
@@ -21,6 +21,7 @@ defineProps<{
 const emit = defineEmits<{
   /** 将入组结果交给页面现有的 message 提示，避免另建提示样式。 */
   notify: [message: string]
+  trendOpen: [entry: LeaderboardEntry]
 }>()
 /** 完整 Top 100 榜单弹框的显隐状态。 */
 const expanded = ref(false)
@@ -28,6 +29,16 @@ const expanded = ref(false)
 const { watchlistIds, pendingEntry, addingSecurityId, feedback, addDisabled, requestAdd, cancelAdd, setBusy, handleAdded } = useLeaderboardWatchlist()
 // 榜单显隐变化时清理空闲的添加任务，避免重新打开沿用旧证券。
 watch(expanded, cancelAdd)
+
+/**
+ * 收起完整榜单并转交股票趋势入口，避免两个详情弹框争夺焦点。
+ * @param entry 用户点击的榜单股票。
+ * @returns 无返回值，趋势加载由页面协调。
+ */
+function openTrend(entry: LeaderboardEntry) {
+  expanded.value = false
+  emit('trendOpen', entry)
+}
 
 /**
  * 接收入组成功结果，保留榜单状态更新，并请求页面显示统一 message。
@@ -99,6 +110,7 @@ function sourceTime(value: string) {
           :board="board"
           :limit="10"
           :watchlist-ids="watchlistIds"
+          @trend-open="openTrend"
         />
       </div>
       <p
@@ -118,6 +130,7 @@ function sourceTime(value: string) {
       :add-feedback="feedback"
       @close="expanded = false"
       @add="requestAdd"
+      @trend-open="openTrend"
       @added="completeAdd"
       @busy-change="setBusy"
       @cancel-add="cancelAdd"

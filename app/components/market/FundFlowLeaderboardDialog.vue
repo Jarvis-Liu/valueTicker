@@ -32,6 +32,7 @@ const emit = defineEmits<{
   close: []
   /** 用户点击添加入口，将证券交给宿主建立待添加状态。 */
   add: [entry: LeaderboardEntry]
+  trendOpen: [entry: LeaderboardEntry]
   /** 转发公共组件的成功结果，由宿主更新反馈并清空待添加状态。 */
   added: [result: AddSecurityToGroupResult]
   /** 转发查询及保存状态，协调行内加载和上层关闭保护。 */
@@ -196,6 +197,7 @@ function requestClose() {
               :add-disabled="addDisabled"
               :adding-security-id="addingSecurityId"
               @add="emit('add', $event)"
+              @trend-open="emit('trendOpen', $event)"
             />
             <p
               v-if="search.trim() && matchCount === 0"
