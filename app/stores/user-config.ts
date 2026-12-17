@@ -1,4 +1,5 @@
 import { acceptHMRUpdate, defineStore } from 'pinia'
+import { patchSecurityAlerts } from '~/utils/patch-security-alerts'
 import { addStockMemberRequest, ClientApiError, createStockGroupRequest, deleteStockGroupRequest, deleteStockMemberRequest, fetchStockConfig, renameStockGroupRequest, reorderStockGroupMembersRequest, reorderStockGroupsRequest, replaceStockGroupsRequest, transferStockMemberRequest, updateStockAlertsRequest } from '~/services/api/stock-config'
 import type { WatchGroup } from '~/types/market'
 import type { AlertRule, SecurityItem, StockGroup, StockGroupsExportFile, UserStockConfig } from '~~/shared/types/stock'
@@ -303,23 +304,29 @@ export const useUserConfigStore = defineStore('user-config', () => {
     }
   }
 
+  /**
+   * 保存单证券提醒，成功后局部更新；失败不应用提交内容，版本冲突时加载配置后重试。
+   * @param securityId 待保存证券 ID。
+   * @param rules 已确认的提醒规则。
+   * @param costPrice 省略保留、null 清空、数字更新。
+   * @returns 保存后的本地提醒配置；无规则且无成本时返回 null。
+   */
   async function saveSecurityAlerts(securityId: string, rules: AlertRule[], costPrice?: number | null) {
     await ensureConfigLoaded()
     const snapshot = cloneUserStockConfig(config.value!)
-    const nextCostPrice = costPrice === undefined ? snapshot.alerts[securityId]?.costPrice ?? null : costPrice
 
     saving.value = true
     errorMessage.value = ''
 
     try {
-      const result = await updateStockAlertsRequest(securityId, rules, nextCostPrice, snapshot.configVersion)
-      config.value = result.config
-      return result.alerts
+      const result = await updateStockAlertsRequest(securityId, rules, costPrice, snapshot.configVersion)
+      config.value = patchSecurityAlerts(config.value!, securityId, rules, costPrice, result.configVersion)
+      return config.value.alerts[securityId] ?? null
     } catch (error) {
       config.value = snapshot
 
       if (isVersionConflict(error)) {
-        return await retrySaveSecurityAlertsAfterConflict(securityId, rules, nextCostPrice)
+        return await retrySaveSecurityAlertsAfterConflict(securityId, rules, costPrice)
       }
 
       errorMessage.value = getErrorMessage(error)
@@ -415,14 +422,21 @@ export const useUserConfigStore = defineStore('user-config', () => {
     }
   }
 
-  async function retrySaveSecurityAlertsAfterConflict(securityId: string, rules: AlertRule[], costPrice: number | null) {
+  /**
+   * 冲突后重新加载配置再保存，保留其他修改及省略成本价的语义。
+   * @param securityId 待保存证券 ID。
+   * @param rules 本次确认的提醒规则。
+   * @param costPrice 原始保存意图，重试清空时仍为 null。
+   * @returns 重试成功后的本地提醒；失败记录原因并抛出。
+   */
+  async function retrySaveSecurityAlertsAfterConflict(securityId: string, rules: AlertRule[], costPrice: number | null | undefined) {
     await loadConfig()
     if (!config.value) throw new Error('鐢ㄦ埛閰嶇疆灏氭湭鍔犺浇')
 
     try {
       const result = await updateStockAlertsRequest(securityId, rules, costPrice, config.value.configVersion)
-      config.value = result.config
-      return result.alerts
+      config.value = patchSecurityAlerts(config.value, securityId, rules, costPrice, result.configVersion)
+      return config.value.alerts[securityId] ?? null
     } catch (error) {
       errorMessage.value = getErrorMessage(error)
       throw error

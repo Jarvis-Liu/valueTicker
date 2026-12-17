@@ -208,7 +208,12 @@ if ARGV[2] == 'UPDATE_ALERTS' then
   if not exists then return cjson.encode({status = 'ERROR', code = 'SECURITY_NOT_FOUND'}) end
   local existingAlerts = config.alerts[payload.securityId]
   local costPrice = payload.costPrice
-  if costPrice == nil and existingAlerts then costPrice = existingAlerts.costPrice end
+  -- Upstash may decode JSON null as nil; an explicit boolean distinguishes clear from omission.
+  if payload.clearCostPrice == true then
+    costPrice = nil
+  elseif costPrice == nil and existingAlerts then
+    costPrice = existingAlerts.costPrice
+  end
   local hasCostPrice = costPrice ~= nil and costPrice ~= cjson.null
   local alerts = cjson.null
   if #payload.rules > 0 or hasCostPrice then
@@ -377,9 +382,17 @@ export async function transferStockGroupMember(userId: string, groupId: string, 
   }
 }
 
+/**
+ * 原子保存提醒与成本价，使用布尔清空标记兼容 Redis 将 JSON null 解码为 nil 的行为。
+ * @param userId 当前登录用户 ID。
+ * @param securityId 待保存证券 ID。
+ * @param payload 提醒规则及可选成本价：省略保留，null 清空，数字更新。
+ * @param expectedVersion 客户端配置版本。
+ * @returns 已验证的持久化配置和提醒，供接口取得新版本，不直接完整返回浏览器。
+ */
 export async function updateStockAlerts(userId: string, securityId: string, payload: UpdateStockAlertsPayload, expectedVersion: number) {
   const input = updateStockAlertsPayloadSchema.parse(payload)
-  const response = await execute(userId, 'UPDATE_ALERTS', { securityId, rules: input.rules, costPrice: input.costPrice }, expectedVersion)
+  const response = await execute(userId, 'UPDATE_ALERTS', { securityId, rules: input.rules, costPrice: input.costPrice, clearCostPrice: input.costPrice === null }, expectedVersion)
   return { config: parseResponseConfig(response), alerts: response.result?.alerts ?? null }
 }
 

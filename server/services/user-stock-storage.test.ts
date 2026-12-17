@@ -95,4 +95,16 @@ describe('user stock KV storage', () => {
     redis.eval.mockResolvedValueOnce(JSON.stringify({ status: 'OK', config: { invalid: true } }))
     await expect(getUserStockConfig('local-dev-user')).rejects.toMatchObject({ statusCode: 500, code: 'STORAGE_WRITE_FAILED' })
   })
+
+  it('distinguishes explicit cost clearing from omission and numeric updates before Lua decoding', async () => {
+    redis.eval.mockResolvedValue(scriptOk({ alerts: null }))
+    await updateStockAlerts('local-dev-user', member.securityId, { rules: [], costPrice: null }, 1)
+    await updateStockAlerts('local-dev-user', member.securityId, { rules: [] }, 1)
+    await updateStockAlerts('local-dev-user', member.securityId, { rules: [], costPrice: 12.34 }, 1)
+    const payloads = redis.eval.mock.calls.map(call => JSON.parse(call[2][2]))
+    expect(payloads[0]).toMatchObject({ costPrice: null, clearCostPrice: true })
+    expect(payloads[1]).not.toHaveProperty('costPrice')
+    expect(payloads[1].clearCostPrice).toBe(false)
+    expect(payloads[2]).toMatchObject({ costPrice: 12.34, clearCostPrice: false })
+  })
 })

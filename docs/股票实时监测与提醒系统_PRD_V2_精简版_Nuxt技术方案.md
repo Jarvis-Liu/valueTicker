@@ -961,6 +961,8 @@ V2 的业务配置闭环包含 **9 个 CRUD 接口**，另有 2 个低频历史 
 
 ## 13.3 通用响应
 
+提醒及成本价保存 `PUT /api/stock-alerts/:securityId` 成功仅返回 `{ success: true, configVersion }`，不返回完整用户配置或重复的提醒规则。客户端确认成功后局部更新该证券及版本；其他接口继续保持完整 data 契约。成本价未传时保留、传 null 时清空、传数字时更新；服务端转换为内部布尔清空标记，兼容 Redis 将 JSON null 解码为 Lua nil 的行为。版本冲突重新加载后重试，并保留原始清空/省略意图。成本价右侧确认按钮独立保存，无需点击底部保存提醒。
+
 ```typescript
 interface ApiResponse<T> {
   success: boolean;
