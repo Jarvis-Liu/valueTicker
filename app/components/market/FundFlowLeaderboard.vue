@@ -4,6 +4,7 @@
 -->
 <script setup lang="ts">
 import { IconTrophy } from '@tabler/icons-vue'
+import type { RankMovements } from '~/utils/fund-flow-movement'
 import type { FundFlowLeaderboard, LeaderboardEntry } from '~~/shared/types/fund-flow-leaderboard'
 import { useLeaderboardWatchlist } from '~/composables/useLeaderboardWatchlist'
 import FundFlowLeaderboardList from './FundFlowLeaderboardList.vue'
@@ -11,6 +12,7 @@ import FundFlowLeaderboardDialog from './FundFlowLeaderboardDialog.vue'
 import type { AddSecurityToGroupResult } from '~/types/security-group'
 
 defineProps<{
+  movements: RankMovements
   /** 当前共享榜单；null 时展示加载或空态。 */
   board: FundFlowLeaderboard | null
   /** 父页面是否正在读取榜单，用于无数据时的加载文案。 */
@@ -108,7 +110,8 @@ function sourceTime(value: string) {
       >
         <FundFlowLeaderboardList
           :board="board"
-          :limit="10"
+          :entries="board.entries.slice(0, 10)"
+          :movements="movements"
           :watchlist-ids="watchlistIds"
           @trend-open="openTrend"
         />
@@ -121,6 +124,7 @@ function sourceTime(value: string) {
       </p>
     </div>
     <FundFlowLeaderboardDialog
+      :movements="movements"
       :open="expanded"
       :board="board"
       :watchlist-ids="watchlistIds"

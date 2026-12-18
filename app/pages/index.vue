@@ -385,6 +385,7 @@ async function saveAlertRules(rules: AlertRule[]) {
               :trends="marketStore.intradayTrends"
               :trend-loading="marketStore.trendLoading"
               :fund-flow-ranks="fundFlowRanks.rankByCode.value"
+              :rank-movements="fundFlowRanks.movements.value"
               :fund-flow-rank-total="fundFlowRanks.total.value"
               :can-remove="selectedGroupId !== 'all'"
               :polling-interval-ms="pollingIntervalMs"
@@ -420,6 +421,7 @@ async function saveAlertRules(rules: AlertRule[]) {
               <template #leaderboard>
                 <FundFlowLeaderboard
                   :board="fundFlowRanks.leaderboard.value"
+                  :movements="fundFlowRanks.movements.value"
                   :loading="fundFlowRanks.loading.value"
                   :error="fundFlowRanks.errorMessage.value"
                   @notify="showSavedToast"

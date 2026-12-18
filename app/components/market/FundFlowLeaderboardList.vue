@@ -4,20 +4,20 @@
 -->
 <script setup lang="ts">
 import type { FundFlowLeaderboard, LeaderboardEntry } from '~~/shared/types/fund-flow-leaderboard'
-import { filterLeaderboardEntries } from '~/utils/fund-flow-leaderboard-view'
+import type { RankMovements } from '~/utils/fund-flow-movement'
+import RankMovementBadge from './RankMovementBadge.vue'
+import { money } from '~/utils/fund-flow-leaderboard-view'
 import { IconCheck, IconLoader2, IconPlus } from '@tabler/icons-vue'
 import AppTooltip from '~/components/common/AppTooltip.vue'
 import RankFrequencyBadge from './RankFrequencyBadge.vue'
 
-const props = withDefaults(defineProps<{
+withDefaults(defineProps<{
   /** 待展示的共享榜单及其连续统计参考信息。 */
   board: FundFlowLeaderboard
-  /** 本次最多显示的匹配记录数，卡片为 10、完整弹框为 100。 */
-  limit: number
+  entries: LeaderboardEntry[]
+  movements: RankMovements
   /** 全部分组内的自选证券 ID 集合。 */
   watchlistIds: ReadonlySet<string>
-  /** 名称或代码关键字，仅在当前前 100 名内本地筛选。 */
-  search?: string
   /** 是否为非自选证券显示添加入口，默认关闭。 */
   allowAdd?: boolean
   /** 添加入口的 Tooltip 与无障碍提示文案。 */
@@ -26,34 +26,19 @@ const props = withDefaults(defineProps<{
   addDisabled?: boolean
   /** 当前正在添加的证券 ID，对应行显示加载图标。 */
   addingSecurityId?: string | null
-}>(), { search: '', allowAdd: false, addLabel: '加入自选', addDisabled: false, addingSecurityId: null })
+}>(), { allowAdd: false, addLabel: '加入自选', addDisabled: false, addingSecurityId: null })
 
 const emit = defineEmits<{
   /** 请求宿主打开此证券的分组选择弹框；本列表不执行保存。 */
   add: [entry: LeaderboardEntry]
   trendOpen: [entry: LeaderboardEntry]
 }>()
-
-/** 搜索只作用于本组件的 Top 100 展示，原始名次保持不变。 */
-const visibleEntries = computed(() => filterLeaderboardEntries(props.board.entries, props.search).slice(0, props.limit))
-
-/**
- * 格式化净流入金额，以万或亿展示并保留正负号和两位小数。
- * @param value 净流入金额（元）；null 表示上游无有效值。
- * @returns 带符号和单位的金额文本；缺失时返回 --。
- */
-function money(value: number | null) {
-  if (value === null) return '--'
-  const absolute = Math.abs(value)
-  const divisor = absolute >= 1e8 ? 1e8 : 1e4
-  return `${value > 0 ? '+' : value < 0 ? '-' : ''}${(absolute / divisor).toFixed(2)}${absolute >= 1e8 ? '亿' : '万'}`
-}
 </script>
 
 <template>
   <ol class="divide-y divide-slate-100">
     <li
-      v-for="entry in visibleEntries"
+      v-for="entry in entries"
       :key="entry.securityId"
       class="group/rank flex items-center gap-2.5 py-3"
     >
@@ -113,6 +98,10 @@ function money(value: number | null) {
           </AppTooltip>
         </div>
       </div>
+      <RankMovementBadge
+        v-if="movements.has(entry.securityId)"
+        :movement="movements.get(entry.securityId)!"
+      />
       <div class="min-w-0 text-right">
         <p
           class="text-xs font-semibold tabular-number"

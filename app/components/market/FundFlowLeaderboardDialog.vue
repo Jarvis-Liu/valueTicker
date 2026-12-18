@@ -4,14 +4,16 @@
 -->
 <script setup lang="ts">
 import { Dialog, DialogPanel, DialogTitle, TransitionRoot } from '@headlessui/vue'
-import { IconSearch, IconX } from '@tabler/icons-vue'
+import { IconFlame, IconSearch, IconX } from '@tabler/icons-vue'
 import type { FundFlowLeaderboard, LeaderboardEntry } from '~~/shared/types/fund-flow-leaderboard'
-import { filterLeaderboardEntries } from '~/utils/fund-flow-leaderboard-view'
+import { filterLeaderboardEntries, recentLeaderboard, type RankFilter } from '~/utils/fund-flow-leaderboard-view'
+import type { RankMovements } from '~/utils/fund-flow-movement'
 import FundFlowLeaderboardList from './FundFlowLeaderboardList.vue'
 import AddSecurityToGroup from '~/components/securities/AddSecurityToGroup.vue'
 import type { AddSecurityToGroupResult } from '~/types/security-group'
 
 const props = defineProps<{
+  movements: RankMovements
   /** 是否展示完整榜单弹框。 */
   open: boolean
   /** 父页面共享的榜单数据，不因搜索或打开弹框重新获取。 */
@@ -48,20 +50,27 @@ const searchInput = ref<HTMLInputElement | null>(null)
 const searchInputId = useId()
 /** 榜单滚动容器，搜索条件变化时将其滚回顶部。 */
 const listViewport = ref<HTMLElement | null>(null)
-/** 搜索结果数量只统计当前榜单的前 100 名。 */
-const matchCount = computed(() => filterLeaderboardEntries(props.board?.entries ?? [], search.value).length)
+const filters = { all: '全部', new: '新进', fast: '快速提升', watchlist: '我的自选' } as const
+const filter = ref<RankFilter>('all')
+const recent = ref(false)
+/** @returns 当前百强的频次排序和统计说明，仅开启近期热门时计算。 */
+const ranked = computed(() => recent.value ? recentLeaderboard(props.board?.entries ?? [], props.board?.recentRanking) : null)
+/** 取分类和关键词交集。@returns 供计数与列表共用的原始名次记录。 */
+const matches = computed(() => filterLeaderboardEntries(ranked.value?.rows ?? props.board?.entries ?? [], search.value, filter.value, props.movements, props.watchlistIds))
 
 // 等 DOM 更新后还原搜索和滚动，不监听二次弹框显隐，避免打断浏览位置。
 watch(() => props.open, resetSearchOnOpen, { flush: 'post' })
-watch(search, resetListScroll, { flush: 'post' })
+watch([search, filter, recent], resetListScroll, { flush: 'post' })
 
 /**
- * 每次打开完整榜单时还原搜索，避免沿用上次的筛选条件。
+ * 每次打开完整榜单时还原搜索、分类与排序，避免沿用上次的筛选条件。
  * @param open 弹框当前是否打开。
  * @returns 无返回值；关闭时保留内部状态，重新打开时清空并回到列表顶部。
  */
 function resetSearchOnOpen(open: boolean) {
   if (!open) return
+  recent.value = false
+  filter.value = 'all'
   search.value = ''
   resetListScroll()
 }
@@ -116,6 +125,17 @@ function requestClose() {
             </div>
             <button
               type="button"
+              class="ml-auto inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition focus-visible:outline-amber-500"
+              :class="recent ? 'bg-amber-100 text-amber-800' : 'bg-slate-50 text-slate-500 hover:bg-amber-50 hover:text-amber-700'"
+              :aria-pressed="recent"
+              aria-label="按近期收盘上榜次数排序"
+              @click="recent = !recent"
+            >
+              <IconFlame :size="14" />
+              近期热门
+            </button>
+            <button
+              type="button"
               class="icon-button shrink-0"
               aria-label="关闭排行榜"
               :disabled="Boolean(addingSecurityId)"
@@ -156,11 +176,35 @@ function requestClose() {
                 <IconX :size="14" />
               </button>
             </div>
+            <div
+              role="group"
+              aria-label="榜单筛选"
+              class="mt-3 grid grid-cols-4 gap-1 rounded-xl bg-slate-100 p-1"
+            >
+              <button
+                v-for="(label, key) in filters"
+                :key="key"
+                type="button"
+                class="rounded-lg py-1.5 text-[11px] font-medium transition focus-visible:outline-emerald-500 sm:text-xs"
+                :class="filter === key ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500 hover:text-slate-800'"
+                :aria-pressed="filter === key"
+                @click="filter = key"
+              >
+                {{ label }}
+              </button>
+            </div>
             <p
-              class="mt-2 text-[11px] text-slate-400"
+              class="mt-2 text-[11px] text-slate-500"
               aria-live="polite"
             >
-              {{ search.trim() ? `找到 ${matchCount} 只股票 · 保留原榜单名次` : '搜索范围：当前榜单前 100 名' }}
+              {{ matches.length }} 只 · {{ filter === 'new' ? '较上一份盘中榜单新进百强' : filter === 'fast' ? '约 10 分钟内提升至少 30 名' : '当前 Top 100 · 保留原名次' }}
+            </p>
+            <p
+              v-if="ranked"
+              role="status"
+              class="mt-1 text-[11px] leading-4 text-amber-700"
+            >
+              {{ ranked.hint }}
             </p>
             <p class="mt-1 text-[11px] leading-4 text-slate-400">
               点击代码旁的“＋”，选择分组后确认加入自选
@@ -189,9 +233,9 @@ function requestClose() {
             <FundFlowLeaderboardList
               v-if="board"
               :board="board"
-              :limit="100"
+              :entries="matches"
+              :movements="movements"
               :watchlist-ids="watchlistIds"
-              :search="search"
               allow-add
               add-label="选择分组后加入自选"
               :add-disabled="addDisabled"
@@ -200,10 +244,14 @@ function requestClose() {
               @trend-open="emit('trendOpen', $event)"
             />
             <p
-              v-if="search.trim() && matchCount === 0"
+              v-if="board && !matches.length"
               class="py-10 text-center text-sm text-slate-400"
             >
-              当前 Top 100 中未找到匹配的股票
+              <span v-if="filter === 'new' || filter === 'fast'">
+                暂无匹配动向<br>
+                <span class="text-xs">仅在盘中窗口活跃时比较，{{ filter === 'fast' ? '需连续积累约 10 分钟' : '需两份有效榜单' }}</span>
+              </span>
+              <span v-else>当前 Top 100 中未找到匹配的股票</span>
             </p>
           </div>
         </DialogPanel>

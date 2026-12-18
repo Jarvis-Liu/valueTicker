@@ -14,6 +14,8 @@ import { VueDraggable } from 'vue-draggable-plus'
 import type { SecurityQuote } from '~/types/market'
 import type { SecurityIntradayTrend } from '~/services/quotes/types'
 import type { FundFlowRankEntry } from '~~/shared/types/fund-flow'
+import type { RankMovements } from '~/utils/fund-flow-movement'
+import RankMovementBadge from '~/components/market/RankMovementBadge.vue'
 import ChipCostRangeCell from '~/components/chips/ChipCostRangeCell.vue'
 import IntradayTrendSparkline from './IntradayTrendSparkline.vue'
 
@@ -24,6 +26,7 @@ const props = defineProps<{
   /** 按证券 ID 标识当前分时批次请求状态，只作用于表格内的小趋势图。 */
   trendLoading: Record<string, boolean>
   fundFlowRanks: Record<string, FundFlowRankEntry>
+  rankMovements: RankMovements
   fundFlowRankTotal: number
   canRemove: boolean
   pollingIntervalMs: number
@@ -384,6 +387,12 @@ function pad(value: number) {
                     :title="rankTitle(quote.code)"
                     :aria-label="rankTitle(quote.code)"
                   >{{ compactRank(fundFlowRanks[quote.code]!.rank) }}</span>
+                  <RankMovementBadge
+                    v-if="quote.securityType === 'STOCK' && rankMovements.has(quote.securityId)"
+                    :movement="rankMovements.get(quote.securityId)!"
+                    compact
+                    class="absolute -bottom-1.5 -right-2"
+                  />
                 </div>
                 <div>
                   <div class="flex items-center gap-1.5">
