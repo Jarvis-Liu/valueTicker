@@ -1,9 +1,15 @@
 import type { SecurityAlerts, SecurityItem } from '~~/shared/types/stock'
 import type { QuoteProviderMode, QuoteWorkerRequest, QuoteWorkerResponse } from '~/services/quotes/types'
 import type { Ref } from 'vue'
+import { copySmartSettings, type SmartSettings } from '../utils/smart-alerts'
 
 const FORCE_REFRESH_TIMEOUT_MS = 30_000
 
+/**
+ * 管理 Worker 与提醒派发。
+ * @param systemNotificationsBlocked 编辑期间是否屏蔽系统通知。
+ * @returns 行情与设置控制器。
+ */
 export function useQuoteMonitor(systemNotificationsBlocked?: Readonly<Ref<boolean>>) {
   const marketStore = useMarketStore()
   const browserNotifications = useBrowserNotifications()
@@ -66,8 +72,25 @@ export function useQuoteMonitor(systemNotificationsBlocked?: Readonly<Ref<boolea
     }
   }
 
-  function start(securities: SecurityItem[], providerMode: QuoteProviderMode, alerts?: Record<string, SecurityAlerts>, pollingIntervalMs = 5000) {
-    send({ type: 'START', securities, providerMode, alerts, pollingIntervalMs })
+  /**
+   * 初始化订阅和两类提醒。
+   * @param securities 去重订阅。
+   * @param providerMode 行情源。
+   * @param alerts 单股规则。
+   * @param pollingIntervalMs 轮询毫秒数。
+   * @param smartAlerts 当前浏览器偏好。
+   * @returns 无返回值。
+   */
+  function start(securities: SecurityItem[], providerMode: QuoteProviderMode, alerts?: Record<string, SecurityAlerts>, pollingIntervalMs = 5000, smartAlerts?: SmartSettings) {
+    send({ type: 'START', securities, providerMode, alerts, pollingIntervalMs, smartAlerts })
+  }
+  /**
+   * 同步独立设置，不重启主轮询。
+   * @param settings 当前智能异动配置。
+   * @returns 无返回值。
+   */
+  function updateSmartAlerts(settings: SmartSettings) {
+    send({ type: 'UPDATE_SMART_ALERTS', settings: copySmartSettings(settings) })
   }
   function updateSecurities(securities: SecurityItem[], providerMode?: QuoteProviderMode) {
     send({ type: 'UPDATE_SECURITIES', securities, providerMode })
@@ -123,7 +146,7 @@ export function useQuoteMonitor(systemNotificationsBlocked?: Readonly<Ref<boolea
     worker.value = null
   }
 
-  return { start, updateSecurities, updateAlerts, updateProviderMode, updatePollingInterval, pause, resume, forceRefresh, refreshSecurities, updateTrendSecurities, updateWindowActivity, stop }
+  return { start, updateSecurities, updateAlerts, updateSmartAlerts, updateProviderMode, updatePollingInterval, pause, resume, forceRefresh, refreshSecurities, updateTrendSecurities, updateWindowActivity, stop }
 
   function settleRefresh(requestId: string, error?: Error) {
     const pending = pendingRefreshes.get(requestId)
@@ -145,6 +168,11 @@ interface PendingRefresh {
   timer: ReturnType<typeof setTimeout>
 }
 
+/**
+ * 解除 Vue 代理，避免结构化克隆失败。
+ * @param message 控制指令。
+ * @returns 可发送给 Worker 的普通对象。
+ */
 function toWorkerPayload(message: QuoteWorkerRequest): QuoteWorkerRequest {
   if (message.type === 'START') {
     return {
@@ -152,6 +180,7 @@ function toWorkerPayload(message: QuoteWorkerRequest): QuoteWorkerRequest {
       securities: message.securities.map(toPlainSecurity),
       providerMode: message.providerMode,
       alerts: cloneAlerts(message.alerts),
+      smartAlerts: copySmartSettings(message.smartAlerts),
       pollingIntervalMs: message.pollingIntervalMs
     }
   }

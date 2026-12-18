@@ -2,10 +2,12 @@ import { onMounted, onUnmounted, readonly, ref, watch, type Ref } from 'vue'
 import type { QuoteProviderMode } from '~/services/quotes/types'
 import type { SecurityQuote } from '~/types/market'
 import { getGroupSecurities } from '~/utils/polling-securities'
+import { copySmartSettings, defaultSmartSettings, hasActiveRules, type SmartSettings } from '~/utils/smart-alerts'
 import type { SecurityAlerts, SecurityItem } from '~~/shared/types/stock'
 
 /** Dashboard 监测设置表单提交的数据。 */
 export interface DashboardMonitorSettings {
+  smartAlerts: SmartSettings
   /** 行情数据源策略。 */
   provider: QuoteProviderMode
   /** 自动行情轮询间隔，单位为毫秒。 */
@@ -39,6 +41,8 @@ interface DashboardMonitoringOptions {
  *
  * 该 composable 不负责用户配置加载、分组 CRUD、成交额计算或弹框状态，
  * 页面可以通过 refreshAdditionalData 将低频刷新任务加入手动刷新流程。
+ * @param options 页面订阅、规则和刷新回调。
+ * @returns 监测状态、浏览器设置和控制方法。
  */
 export function useDashboardMonitoring(options: DashboardMonitoringOptions) {
   /** 用户配置 Store，用于切换分组时构造该分组的一次性行情请求。 */
@@ -58,6 +62,9 @@ export function useDashboardMonitoring(options: DashboardMonitoringOptions) {
 
   /** 用户选择的自动行情轮询间隔，持久化在当前浏览器。 */
   const pollingIntervalMs = useLocalStorage<number>('value-ticker:polling-interval-ms', 5000)
+  const smartAlerts = useLocalStorage('value-ticker:smart-alerts', defaultSmartSettings())
+  /** @returns 全分组去重后至少启用一条规则的证券数。 */
+  const smartCoverage = computed(() => options.subscriptionSecurities.value.filter(item => hasActiveRules(options.activeAlerts.value[item.securityId])).length)
 
   /** Header 暂停按钮状态；暂停只停止自动任务，仍允许手动刷新。 */
   const paused = ref(false)
@@ -77,6 +84,7 @@ export function useDashboardMonitoring(options: DashboardMonitoringOptions) {
   /**
    * 在用户配置加载成功后启动行情 Worker与资金排名轮询，
    * 同时同步当前分时证券和浏览器窗口活动状态。
+   * @returns 无返回值，重复启动时跳过。
    */
   function startMonitoring() {
     if (monitorStarted) return
@@ -85,7 +93,8 @@ export function useDashboardMonitoring(options: DashboardMonitoringOptions) {
       options.subscriptionSecurities.value,
       quoteProviderMode.value,
       options.activeAlerts.value,
-      pollingIntervalMs.value
+      pollingIntervalMs.value,
+      smartAlerts.value
     )
     monitorStarted = true
     lastReportedWindowActive = isWindowActive()
@@ -125,16 +134,23 @@ export function useDashboardMonitoring(options: DashboardMonitoringOptions) {
     if (monitorStarted) quoteMonitor.updateProviderMode(providerMode)
   }
 
-  /** 保存数据源和轮询间隔设置，并同步至正在运行的 Worker。 */
+  /**
+   * 保存两个页签的浏览器设置，并同步至 Worker。
+   * @param settings 已校验的草稿。
+   * @returns 无返回值。
+   */
   function saveMonitoringSettings(settings: DashboardMonitorSettings) {
+    if (JSON.stringify(smartAlerts.value) !== JSON.stringify(settings.smartAlerts)) smartAlerts.value = copySmartSettings(settings.smartAlerts)
     const providerChanged = quoteProviderMode.value !== settings.provider
+    const intervalChanged = pollingIntervalMs.value !== settings.pollingIntervalMs
+    if (!providerChanged && !intervalChanged) return
     quoteProviderMode.value = settings.provider
     pollingIntervalMs.value = settings.pollingIntervalMs
-    marketStore.setStatus('RUNNING')
+    if (!paused.value) marketStore.setStatus('RUNNING')
 
     if (!monitorStarted) return
     if (providerChanged) quoteMonitor.updateProviderMode(settings.provider)
-    quoteMonitor.updatePollingInterval(settings.pollingIntervalMs)
+    if (intervalChanged) quoteMonitor.updatePollingInterval(settings.pollingIntervalMs)
   }
 
   /** 暂停或恢复行情与资金排名的自动轮询。 */
@@ -182,6 +198,11 @@ export function useDashboardMonitoring(options: DashboardMonitoringOptions) {
     quoteMonitor.updateWindowActivity(active)
   }
 
+  /** 同步当前窗口及同源标签页的设置变化，无返回值。 */
+  watch(smartAlerts, (settings) => {
+    if (monitorStarted) quoteMonitor.updateSmartAlerts(settings)
+  }, { deep: true })
+
   /** 全量证券变化时更新 Worker 的自动轮询订阅。 */
   watch(options.subscriptionSecurities, (nextSecurities) => {
     if (!monitorStarted) return
@@ -217,6 +238,7 @@ export function useDashboardMonitoring(options: DashboardMonitoringOptions) {
   })
 
   return {
+    smartAlerts, smartCoverage,
     /** 当前行情数据源模式。 */
     quoteProviderMode,
     /** 当前自动行情轮询间隔。 */

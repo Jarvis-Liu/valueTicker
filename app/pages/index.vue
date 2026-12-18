@@ -92,6 +92,8 @@ const {
 const {
   quoteProviderMode,
   pollingIntervalMs,
+  smartAlerts,
+  smartCoverage,
   paused,
   refreshing,
   contentLoading,
@@ -192,10 +194,15 @@ onMounted(async () => {
   }
 })
 
+/**
+ * 保存浏览器偏好并关闭弹框。
+ * @param settings 两个页签的设置。
+ * @returns 无返回值。
+ */
 function saveMonitorSettings(settings: DashboardMonitorSettings) {
   saveMonitoringSettings(settings)
   monitorSettingsOpen.value = false
-  showSavedToast(`监测设置已保存：每 ${settings.pollingIntervalMs / 1000} 秒轮询`)
+  showSavedToast('监测设置已保存到当前浏览器')
 }
 
 function openAlert(quote: SecurityQuote) {
@@ -462,6 +469,8 @@ async function saveAlertRules(rules: AlertRule[]) {
     />
 
     <MonitorSettingsDialog
+      :smart-alerts="smartAlerts"
+      :coverage="smartCoverage"
       :open="monitorSettingsOpen"
       :provider="quoteProviderMode"
       :polling-interval-ms="pollingIntervalMs"

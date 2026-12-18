@@ -29,6 +29,11 @@ async function fetchBatch(securities: SecurityItem[]): Promise<NormalizedQuote[]
   }
 }
 
+/**
+ * 解析腾讯报价，仅使用原始上海时间参与异动计算。
+ * @param line 腾讯单条报价。
+ * @returns 标准行情，无法解析时返回 null。
+ */
 function parseTencentLine(line: string): NormalizedQuote | null {
   const match = line.match(/^v_([^=]+)="([\s\S]*?)";?$/)
   if (!match) return null
@@ -42,6 +47,7 @@ function parseTencentLine(line: string): NormalizedQuote | null {
   const previousClose = number(fields[4])
   const change = number(fields[31])
   const changePercent = number(fields[32])
+  const updatedAt = formatTencentDateTime(fields[30])
   if (!Number.isFinite(price)) return null
 
   return {
@@ -61,7 +67,8 @@ function parseTencentLine(line: string): NormalizedQuote | null {
     providerCode: code,
     providerMarket: exchange === 'SH' ? 1 : 0,
     providerName: fields[1] || '',
-    updatedAt: formatTencentDateTime(fields[30]),
+    updatedAt,
+    sourceTimeMs: /^\d{14}$/.test(fields[30] ?? '') ? Date.parse(updatedAt.replace(' ', 'T') + '+08:00') : undefined,
     status: 'TRADING',
     provider: 'TENCENT'
   }

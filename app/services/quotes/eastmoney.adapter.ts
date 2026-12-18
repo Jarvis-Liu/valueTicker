@@ -4,7 +4,7 @@ import type { NormalizedQuote } from './types'
 const ENDPOINT = 'https://push2.eastmoney.com/api/qt/ulist.np/get'
 const BATCH_SIZE = 80
 const TIMEOUT_MS = 3000
-const FIELDS = 'f2,f3,f4,f5,f6,f8,f12,f13,f14,f15,f16,f17,f18,f20,f114'
+const FIELDS = 'f2,f3,f4,f5,f6,f8,f12,f13,f14,f15,f16,f17,f18,f20,f114,f124'
 
 export async function fetchEastmoneyQuotes(securities: SecurityItem[]): Promise<NormalizedQuote[]> {
   const batches: SecurityItem[][] = []
@@ -47,6 +47,12 @@ function toEastmoneySecId(security: SecurityItem) {
   return `${market}.${security.code}`
 }
 
+/**
+ * 标准化东财报价，分离源时间和本地展示时间。
+ * @param item 上游单行报价。
+ * @param securitiesBySecId 本批订阅映射。
+ * @returns 标准报价或无法匹配时的空值。
+ */
 function convertEastmoneyQuote(item: EastmoneyQuoteItem, securitiesBySecId: Map<string, SecurityItem>): NormalizedQuote | null {
   const code = String(item.f12 ?? '')
   const secid = `${item.f13 ?? ''}.${code}`
@@ -79,6 +85,7 @@ function convertEastmoneyQuote(item: EastmoneyQuoteItem, securitiesBySecId: Map<
     providerMarket: item.f13 ?? Number.NaN,
     providerName: sourceSecurity?.name ?? item.f14 ?? '',
     updatedAt: formatLocalDateTime(new Date()),
+    sourceTimeMs: number(item.f124) * 1000,
     status: 'TRADING',
     provider: 'EASTMONEY'
   }
@@ -126,4 +133,5 @@ interface EastmoneyQuoteItem {
   f18?: number | string
   f20?: number | string
   f114?: number | string
+  f124?: number | string
 }

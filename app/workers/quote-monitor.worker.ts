@@ -4,6 +4,8 @@ import { fetchEastmoneyIntradayTrend } from '../services/quotes/eastmoney-trends
 import { fetchTencentIntradayTrend } from '../services/quotes/tencent-trends.adapter'
 import { resolveQuoteProvider } from '../services/quotes/provider-routing'
 import { evaluateQuoteAlerts } from '../utils/alert-engine'
+import { SmartAlertEngine } from '../utils/smart-alert-engine'
+import { defaultSmartSettings } from '../utils/smart-alerts'
 import { getMarketSessionState, getNextAutomaticRefreshAt, isContinuousAuction } from '../utils/market-calendar'
 import { shouldRefreshTrendAfterActivation } from '../utils/trend-refresh-policy'
 import type { QuoteProviderMode, QuoteWorkerRequest, QuoteWorkerResponse, SecurityIntradayTrend } from '../services/quotes/types'
@@ -27,12 +29,38 @@ let trendRequestVersion = 0
 let lastTrendRefreshedAt = 0
 let providerMode: QuoteProviderMode = 'MIXED'
 let pollingIntervalMs = 5000
+let smartSettings = defaultSmartSettings()
+const smartEngine = new SmartAlertEngine()
+let smartVersion = 0
 
+/** 使在途旧批次失效并释放异动样本。@returns 无返回值。 */
+function resetSmartAlerts() {
+  smartVersion++
+  smartEngine.reset()
+}
+
+/**
+ * 分发监测指令，智能异动设置独立于用户规则。
+ * @param event 主线程消息。
+ * @returns 指令处理完成的 Promise。
+ */
 self.onmessage = async (event: MessageEvent<QuoteWorkerRequest>) => {
   const message = event.data
+  if (message.type === 'UPDATE_SMART_ALERTS') {
+    smartSettings = message.settings
+    resetSmartAlerts()
+    return
+  }
 
   if (message.type === 'START' || message.type === 'UPDATE_SECURITIES') {
     securities = message.securities
+    if (message.type === 'START') {
+      smartSettings = message.smartAlerts ?? defaultSmartSettings()
+      resetSmartAlerts()
+    } else {
+      smartVersion++
+      smartEngine.prune(securities, alertConfigs)
+    }
     if (message.providerMode) providerMode = message.providerMode
     if (message.type === 'START' && message.alerts) alertConfigs = message.alerts
     if (message.type === 'START') pollingIntervalMs = normalizePollingInterval(message.pollingIntervalMs)
@@ -48,6 +76,7 @@ self.onmessage = async (event: MessageEvent<QuoteWorkerRequest>) => {
   }
 
   if (message.type === 'UPDATE_PROVIDER_MODE') {
+    resetSmartAlerts()
     providerMode = message.providerMode
     suppressNextAlerts = true
     trendRequestVersion += 1
@@ -72,6 +101,8 @@ self.onmessage = async (event: MessageEvent<QuoteWorkerRequest>) => {
       }
     }
     alertConfigs = message.alerts
+    smartVersion++
+    smartEngine.prune(securities, alertConfigs)
     return
   }
 
@@ -99,6 +130,7 @@ self.onmessage = async (event: MessageEvent<QuoteWorkerRequest>) => {
   }
 
   if (message.type === 'STOP') {
+    resetSmartAlerts()
     running = false
     trendRequestVersion += 1
     trendRefreshPending = false
@@ -110,6 +142,7 @@ self.onmessage = async (event: MessageEvent<QuoteWorkerRequest>) => {
   }
 
   if (message.type === 'PAUSE') {
+    resetSmartAlerts()
     paused = true
     clearQuoteTimer()
     clearTrendTimer()
@@ -146,6 +179,11 @@ self.onmessage = async (event: MessageEvent<QuoteWorkerRequest>) => {
   }
 }
 
+/**
+ * 刷新行情，智能异动仅采集全量订阅，切组快照不推进五分钟窗口。
+ * @param nextSecurities 当前批次，默认全部订阅。
+ * @returns 报价与提醒处理完成的 Promise。
+ */
 async function refreshQuotes(nextSecurities = securities) {
   if (!running || !nextSecurities.length) {
     postMarketStatus()
@@ -154,22 +192,29 @@ async function refreshQuotes(nextSecurities = securities) {
 
   try {
     const startedAt = Date.now()
+    const version = smartVersion
+    const trackSmart = !paused && nextSecurities === securities && smartSettings.enabled
     const quotes = await fetchQuotes(nextSecurities)
     post({ type: 'METRICS', providerLatencyMs: Date.now() - startedAt })
     post({ type: 'QUOTE_SNAPSHOT', quotes, securityIds: nextSecurities.map(item => item.securityId) })
 
-    if (!isContinuousAuction()) {
+    const now = Date.now()
+    if (!isContinuousAuction() || paused || !running) {
       suppressNextAlerts = true
-    } else if (suppressNextAlerts) {
-      suppressNextAlerts = false
     } else {
       const securitiesById = new Map(nextSecurities.map(security => [security.securityId, security]))
       for (const quote of quotes) {
+        const security = securitiesById.get(quote.securityId)
+        if (security && trackSmart && version === smartVersion) {
+          const smartEvents = smartEngine.evaluate(quote, security, alertConfigs[quote.securityId], smartSettings, pollingIntervalMs, now)
+          for (const event of smartEvents) post({ type: 'ALERT_TRIGGERED', event })
+        }
         // 新增、启用或修改规则后的第一批行情只为该证券建立基准，不影响其他证券正常提醒。
-        if (alertBaselinePending.has(quote.securityId)) continue
-        const events = evaluateQuoteAlerts(quote, securitiesById.get(quote.securityId), alertConfigs[quote.securityId])
+        if (suppressNextAlerts || alertBaselinePending.has(quote.securityId)) continue
+        const events = evaluateQuoteAlerts(quote, security, alertConfigs[quote.securityId])
         for (const alertEvent of events) post({ type: 'ALERT_TRIGGERED', event: alertEvent })
       }
+      suppressNextAlerts = false
     }
 
     for (const quote of quotes) alertBaselinePending.delete(quote.securityId)

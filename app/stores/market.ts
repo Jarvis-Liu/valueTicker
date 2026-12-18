@@ -1,4 +1,5 @@
-import type { NormalizedQuote, MonitorStatus, QuoteAlertEvent, SecurityIntradayTrend } from '~/services/quotes/types'
+import type { MonitorAlertEvent, NormalizedQuote, MonitorStatus, QuoteAlertEvent, SecurityIntradayTrend } from '~/services/quotes/types'
+
 import type { AlertNotification } from '~/types/market'
 
 export const useMarketStore = defineStore('market', () => {
@@ -81,7 +82,12 @@ export const useMarketStore = defineStore('market', () => {
     quotes.value = Object.fromEntries(Object.entries(quotes.value).filter(([securityId]) => !removed.has(securityId)))
   }
 
-  function addAlertEvent(event: QuoteAlertEvent) {
+  /**
+   * 追加最近提醒，不依赖桌面授权。
+   * @param event 自定义或智能异动事件。
+   * @returns 无返回值，保留最近二十条。
+   */
+  function addAlertEvent(event: MonitorAlertEvent) {
     alertNotifications.value = [
       toAlertNotification(event),
       ...alertNotifications.value
@@ -110,7 +116,13 @@ export const useMarketStore = defineStore('market', () => {
   return { quotes, intradayTrends, trendLoading, alertNotifications, status, errorMessage, lastUpdatedAt, providerLatencyMs, updateQuotes, updateTrends, setTrendLoading, clearTrendLoading, setStatus, setProviderLatency, clearQuotes, addAlertEvent, clearAlertNotifications, reset }
 })
 
-function toAlertNotification(event: QuoteAlertEvent): AlertNotification {
+/**
+ * 统一站内通知展示格式。
+ * @param event Worker 提醒事件。
+ * @returns 带本地时间的列表记录。
+ */
+function toAlertNotification(event: MonitorAlertEvent): AlertNotification {
+  if ('title' in event) return { id: event.id, title: event.title, detail: event.detail, tone: event.tone, time: formatTime(event.triggeredAt) }
   const ruleName = getRuleName(event.rule.type)
   const unit = event.rule.type.startsWith('PRICE') ? '元' : '%'
   const tone = event.rule.type.endsWith('UPPER') ? 'up' : 'down'

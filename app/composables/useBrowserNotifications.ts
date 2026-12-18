@@ -1,5 +1,6 @@
-import type { QuoteAlertEvent } from '~/services/quotes/types'
+import type { MonitorAlertEvent, QuoteAlertEvent } from '~/services/quotes/types'
 
+/** 管理浏览器通知权限。@returns 授权状态及两类提醒共用的发送方法。 */
 export function useBrowserNotifications() {
   const supported = import.meta.client && 'Notification' in window
   const permission = ref<NotificationPermission>(supported ? Notification.permission : 'denied')
@@ -15,13 +16,18 @@ export function useBrowserNotifications() {
     return permission.value
   }
 
-  function notifyAlert(event: QuoteAlertEvent) {
+  /**
+   * 仅在已有权限时发送通知。
+   * @param event 自定义提醒或智能异动。
+   * @returns 是否已调用系统通知。
+   */
+  function notifyAlert(event: MonitorAlertEvent) {
     if (!supported) return false
     permission.value = Notification.permission
     if (permission.value !== 'granted') return false
 
-    const notification = new Notification(buildTitle(event), {
-      body: buildBody(event),
+    const notification = new Notification('title' in event ? event.title : buildTitle(event), {
+      body: 'detail' in event ? event.detail : buildBody(event),
       tag: event.id,
       silent: false
     })
