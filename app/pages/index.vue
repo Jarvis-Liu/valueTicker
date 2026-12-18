@@ -66,6 +66,7 @@ const {
   subscriptionSecurities,
   trendSecurities,
   rankStockCodes,
+  groupHeat,
   marketIndexQuotes
 } = useDashboardQuoteView(selectedGroupId)
 
@@ -371,6 +372,7 @@ async function saveAlertRules(rules: AlertRule[]) {
         >
           <GroupSidebar
             v-model:collapsed="groupSidebarCollapsed"
+            :heat="groupHeat"
             :groups="groups"
             :selected-id="selectedGroupId"
             @select="selectGroup"

@@ -4,6 +4,7 @@ import { useUserConfigStore } from '~/stores/user-config'
 import type { NormalizedQuote } from '~/services/quotes/types'
 import type { SecurityQuote } from '~/types/market'
 import { MARKET_INDEX_SECURITIES } from '~/utils/market-indices'
+import { countGroupHeat } from '~/utils/group-heat'
 import { getGroupSecurities, getPollingSecurities } from '~/utils/polling-securities'
 import type { SecurityItem } from '~~/shared/types/stock'
 
@@ -19,6 +20,7 @@ import type { SecurityItem } from '~~/shared/types/stock'
  * 这些跨领域操作仍由页面入口和对应 Store/composable 编排。
  *
  * @param selectedGroupId 页面当前选择的分组 ID；`all` 表示合并全部分组并按证券 ID 去重。
+ * @returns 展示行情、统计指标、分组热度及各类订阅集合。
  */
 export function useDashboardQuoteView(selectedGroupId: Ref<string>) {
   /** 用户配置 Store，提供分组成员及每只证券的提醒规则。 */
@@ -26,6 +28,11 @@ export function useDashboardQuoteView(selectedGroupId: Ref<string>) {
 
   /** 实时市场 Store，提供 Worker 最近写入的行情和指数快照。 */
   const marketStore = useMarketStore()
+
+  /** @returns 全量行情派生的分组热度；整体请求异常时不展示旧计数。 */
+  const groupHeat = computed(() => marketStore.status === 'ERROR' || marketStore.status === 'STALE'
+    ? new Map<string, number>()
+    : countGroupHeat(userConfigStore.stockGroups, marketStore.quotes))
 
   /** 主表格名称/代码搜索关键字，仅影响当前视图展示。 */
   const search = ref('')
@@ -123,6 +130,7 @@ export function useDashboardQuoteView(selectedGroupId: Ref<string>) {
     .filter((quote): quote is NormalizedQuote => Boolean(quote)))
 
   return {
+    groupHeat,
     search,
     onlyAlerted,
     configuredQuotes,

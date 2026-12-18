@@ -12,6 +12,7 @@ import {
   IconDotsVertical,
   IconDownload,
   IconEdit,
+  IconFlameFilled,
   IconFolder,
   IconInfoCircle,
   IconPlus,
@@ -20,9 +21,11 @@ import {
   IconUpload
 } from '@tabler/icons-vue'
 import type { WatchGroup } from '~/types/market'
+import { GROUP_HEAT_THRESHOLD } from '~/utils/group-heat'
 
 const props = defineProps<{
   groups: WatchGroup[]
+  heat: ReadonlyMap<string, number>
   selectedId: string
 }>()
 
@@ -44,7 +47,7 @@ const persistedGroupCount = computed(() => props.groups.filter(group => group.id
 const totalSecurityCount = computed(() => props.groups.find(group => group.id === 'all')?.count ?? 0)
 const menuPositions = reactive<Record<string, { top: string, left: string }>>({})
 const importInput = ref<HTMLInputElement>()
-const groupTooltip = ref<{ name: string, count: number, top: string, left: string } | null>(null)
+const groupTooltip = ref<{ id: string, name: string, count: number, heatOnly: boolean, top: string, left: string } | null>(null)
 
 function positionMenu(groupId: string, event: MouseEvent) {
   const button = event.currentTarget as HTMLElement
@@ -78,14 +81,24 @@ function groupInitial(name: string) {
   return Array.from(name.trim())[0] ?? '组'
 }
 
-function showGroupTooltip(group: WatchGroup, event: MouseEvent | FocusEvent) {
-  if (!collapsed.value) return
-  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
+/**
+ * 定位分组或火焰提示，按 ID 读取实时热度。
+ * @param group 当前分组。
+ * @param event 悬浮或聚焦事件。
+ * @param heatOnly 是否仅显示火焰角标的说明。
+ * @returns 无返回值，展开时仅显示热度提示。
+ */
+function showGroupTooltip(group: WatchGroup, event: MouseEvent | FocusEvent, heatOnly = false) {
+  if (!collapsed.value && !heatOnly) return hideGroupTooltip()
+  const target = event.currentTarget as HTMLElement
+  const rect = (heatOnly ? target : target.closest('.group') ?? target).getBoundingClientRect()
   groupTooltip.value = {
+    id: group.id,
     name: group.name,
     count: group.count,
+    heatOnly,
     top: `${rect.top + rect.height / 2}px`,
-    left: `${rect.right + 10}px`
+    left: `${Math.max(8, Math.min(rect.right + 10, window.innerWidth - 240))}px`
   }
 }
 
@@ -220,6 +233,7 @@ function toggleCollapsed() {
       class="min-h-0 flex-1 overflow-y-auto p-2.5 lg:space-y-1"
       :class="collapsed && 'lg:px-2 lg:py-3'"
       aria-label="股票分组"
+      @scroll="hideGroupTooltip"
     >
       <VueDraggable
         :model-value="groups"
@@ -247,10 +261,11 @@ function toggleCollapsed() {
             type="button"
             class="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-1 py-1 text-left"
             :class="collapsed && 'lg:flex-none lg:justify-center lg:px-0'"
+            :aria-label="`${group.name}，${group.count} 只证券${heat.has(group.id) ? '，涨幅超过' + GROUP_HEAT_THRESHOLD + '% 的股票 ' + heat.get(group.id) + ' 只' : ''}`"
             @click="emit('select', group.id)"
           >
             <span
-              class="grid h-8 w-8 shrink-0 place-items-center rounded-lg"
+              class="relative grid h-8 w-8 shrink-0 place-items-center rounded-lg"
               :class="[group.id !== 'all' && 'group-drag-handle cursor-grab active:cursor-grabbing', selectedId === group.id ? 'bg-white text-emerald-600 shadow-sm' : 'bg-slate-100 text-slate-400 group-hover:text-slate-600']"
               :title="group.id === 'all' || collapsed ? undefined : '拖动头像调整分组顺序'"
             >
@@ -268,6 +283,23 @@ function toggleCollapsed() {
                 class="hidden text-[13px] font-bold leading-none text-current lg:select-none"
                 :class="collapsed && 'lg:block'"
               >{{ groupInitial(group.name) }}</span>
+              <span
+                v-if="heat.has(group.id)"
+                class="absolute -bottom-1 -right-1 grid h-4 w-4 select-none place-items-center"
+                title=""
+                aria-hidden="true"
+                @mouseenter="showGroupTooltip(group, $event, true)"
+                @mouseleave="showGroupTooltip(group, $event)"
+              >
+                <IconFlameFilled
+                  size="1.25rem"
+                  class="absolute text-orange-600"
+                />
+                <span
+                  class="relative top-px mt-1 font-bold leading-none text-white tabular-nums"
+                  :class="heat.get(group.id)! >= 10 ? 'text-[7px] tracking-tighter' : 'text-[8px]'"
+                >{{ heat.get(group.id) }}</span>
+              </span>
             </span>
             <span
               class="min-w-0 flex-1"
@@ -384,13 +416,19 @@ function toggleCollapsed() {
         leave-to-class="translate-x-1 opacity-0"
       >
         <div
-          v-if="groupTooltip"
-          class="pointer-events-none fixed z-[80] hidden -translate-y-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2.5 py-2 text-xs font-medium text-white shadow-lg lg:block"
+          v-if="groupTooltip && (!groupTooltip.heatOnly || heat.has(groupTooltip.id))"
+          class="pointer-events-none fixed z-[80] -translate-y-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2.5 py-2 text-xs font-medium text-white shadow-lg"
+          :class="!groupTooltip.heatOnly && 'hidden lg:block'"
           :style="{ top: groupTooltip.top, left: groupTooltip.left }"
           role="tooltip"
         >
-          {{ groupTooltip.name }}
-          <span class="ml-1 text-slate-400">{{ groupTooltip.count }} 只</span>
+          <template v-if="groupTooltip.heatOnly">
+            当前分组有{{ heat.get(groupTooltip.id) }}个股票涨幅超过{{ GROUP_HEAT_THRESHOLD }}%
+          </template>
+          <template v-else>
+            {{ groupTooltip.name }}
+            <span class="ml-1 text-slate-400">{{ groupTooltip.count }} 只</span>
+          </template>
         </div>
       </Transition>
     </Teleport>
